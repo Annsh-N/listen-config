@@ -12,6 +12,7 @@ callphase-config = { version = "0.1.0", path = "../crates/callphase-config" }
 callphase-core = { version = "0.1.0", path = "../crates/callphase-core" }
 callphase-deepgram = { version = "0.1.0", path = "../crates/callphase-deepgram" }
 callphase-runtime = { version = "0.1.0", path = "../crates/callphase-runtime" }
+callphase-trigger = { version = "0.1.0", path = "../crates/callphase-trigger" }
 libfuzzer-sys = "0.4"
 
 [[bin]]
@@ -31,6 +32,13 @@ bench = false
 [[bin]]
 name = "runtime_events"
 path = "fuzz_targets/runtime_events.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "trigger_events"
+path = "fuzz_targets/trigger_events.rs"
 test = false
 doc = false
 bench = false

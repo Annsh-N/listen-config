@@ -95,3 +95,13 @@ for that target. Late events carrying an old epoch are ignored.
 
 See the `raw_flux_session` and `voice_agent_session` crate examples for complete control-flow
 integration without networking.
+
+## Generated Targets
+
+Part 3 derives targets from a compiled baseline or phase by changing only keyterms and compatible
+detect-then-lock language hints. Thresholds, model, eager-EOT presence, and language strategy
+remain fixed by the compiled base. Generated handles are session-local and generation-checked.
+
+The runtime stores four generated targets. Applied and pending targets are protected; an obsolete
+desired target is reclaimable when latest-wins replaces it. Reconnect preserves the desired
+generated target and emits it as the new connection's initial configuration.

@@ -10,7 +10,9 @@ repository.workspace = true
 [dependencies]
 callphase-core.workspace = true
 callphase-deepgram.workspace = true
+language-tags = "0.3.2"
 thiserror.workspace = true
+unicode-normalization = "0.1.25"
 
 [dev-dependencies]
 criterion = "0.7.0"

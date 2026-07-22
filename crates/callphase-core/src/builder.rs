@@ -1,8 +1,9 @@
 use crate::{
-    BaselineDefinition, LanguagePolicy, ListenOverrides, Model, OverrideKeyword, OverrideValue,
-    PhaseDefinition, PolicyDocument, PrioritizedTerm, ProfileDefinition, ProviderKind,
-    SessionDefinition, TermDefinition, VocabularyDeclaration, VocabularyMode, VocabularyOverflow,
-    VocabularyPackDefinition,
+    AutomationDefinition, BaselineDefinition, ContextSlotDefinition, EventDefinition,
+    LanguagePolicy, ListenOverrides, Model, OverrideKeyword, OverrideValue, PhaseDefinition,
+    PolicyDocument, PrioritizedTerm, ProfileDefinition, ProviderKind, RuleDefinition,
+    RuleEffective, RuleLifetime, RuleSourceDefinition, SessionDefinition, TermDefinition,
+    VocabularyDeclaration, VocabularyMode, VocabularyOverflow, VocabularyPackDefinition,
 };
 
 pub struct PolicyBuilder {
@@ -61,6 +62,11 @@ impl PolicyBuilder {
         pack: VocabularyPackDefinition,
     ) -> Self {
         self.document.vocabulary_packs.insert(id.into(), pack);
+        self
+    }
+
+    pub fn automation(mut self, automation: AutomationDefinition) -> Self {
+        self.document.automation = automation;
         self
     }
 
@@ -140,7 +146,100 @@ impl PhaseBuilder {
         self
     }
 
+    pub fn runtime_context_slot(mut self, id: impl Into<String>) -> Self {
+        self.definition.runtime_context_slots.push(id.into());
+        self
+    }
+
     pub fn build(self) -> PhaseDefinition {
+        self.definition
+    }
+}
+
+#[derive(Default)]
+pub struct AutomationBuilder {
+    definition: AutomationDefinition,
+}
+
+impl AutomationBuilder {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn fallback(mut self, target: impl Into<String>) -> Self {
+        self.definition.fallback = target.into();
+        self
+    }
+
+    pub fn context_overflow(mut self, overflow: VocabularyOverflow) -> Self {
+        self.definition.context_overflow = overflow;
+        self
+    }
+
+    pub fn language_confirmation_turns(mut self, turns: u8) -> Self {
+        self.definition.language_confirmation_turns = turns;
+        self
+    }
+
+    pub fn event(mut self, id: impl Into<String>, event: EventDefinition) -> Self {
+        self.definition.events.insert(id.into(), event);
+        self
+    }
+
+    pub fn context_slot(mut self, id: impl Into<String>, slot: ContextSlotDefinition) -> Self {
+        self.definition.context_slots.insert(id.into(), slot);
+        self
+    }
+
+    pub fn rule(mut self, id: impl Into<String>, rule: RuleDefinition) -> Self {
+        self.definition.rules.insert(id.into(), rule);
+        self
+    }
+
+    pub fn build(self) -> AutomationDefinition {
+        self.definition
+    }
+}
+
+pub struct RuleBuilder {
+    definition: RuleDefinition,
+}
+
+impl RuleBuilder {
+    pub fn new(source: RuleSourceDefinition, target: impl Into<String>) -> Self {
+        Self {
+            definition: RuleDefinition {
+                on: source,
+                select: target.into(),
+                group: "workflow".to_owned(),
+                priority: 100,
+                lifetime: RuleLifetime::default(),
+                effective: RuleEffective::Immediate,
+            },
+        }
+    }
+
+    pub fn group(mut self, group: impl Into<String>) -> Self {
+        self.definition.group = group.into();
+        self
+    }
+
+    pub fn priority(mut self, priority: u8) -> Self {
+        self.definition.priority = priority;
+        self
+    }
+
+    pub fn lifetime(mut self, lifetime: RuleLifetime) -> Self {
+        self.definition.lifetime = lifetime;
+        self
+    }
+
+    pub fn effective(mut self, effective: RuleEffective) -> Self {
+        self.definition.effective = effective;
+        self
+    }
+
+    pub fn build(self) -> RuleDefinition {
         self.definition
     }
 }

@@ -4,6 +4,7 @@ members = [
     "crates/callphase-config",
     "crates/callphase-deepgram",
     "crates/callphase-runtime",
+    "crates/callphase-trigger",
 ]
 resolver = "3"
 
@@ -17,10 +18,14 @@ repository = "https://github.com/Annsh-N/callphase"
 [workspace.dependencies]
 callphase-core = { version = "0.1.0", path = "crates/callphase-core" }
 callphase-deepgram = { version = "0.1.0", path = "crates/callphase-deepgram" }
+callphase-runtime = { version = "0.1.0", path = "crates/callphase-runtime" }
 serde = { version = "1.0.228", features = ["derive"] }
 serde_json = "1.0.149"
 schemars = "1.1.0"
 thiserror = "2.0.18"
+regex = "1.12.2"
+aho-corasick = "1.1.4"
+unicode-casefold = "0.2.0"
 
 [profile.release]
 lto = "thin"

@@ -1,6 +1,6 @@
 use std::time::{Duration, Instant};
 
-use callphase_core::PhaseHandle;
+use callphase_core::{CanonicalListenConfig, ContextSlotHandle, PhaseHandle};
 use callphase_deepgram::{AdapterError, ControlArtifact, InitialListenArtifact};
 use thiserror::Error;
 
@@ -26,6 +26,33 @@ impl Default for RuntimeOptions {
 pub enum ListenTarget {
     Baseline,
     Phase(PhaseHandle),
+    Generated(GeneratedTargetHandle),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct GeneratedTargetHandle {
+    pub slot: u8,
+    pub generation: u32,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ContextGeneration {
+    pub slot: ContextSlotHandle,
+    pub generation: u64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GeneratedTargetExplanation {
+    pub base: ListenTarget,
+    pub context: Vec<ContextGeneration>,
+    pub language_lock: Option<String>,
+    pub excluded_terms: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct GeneratedTarget {
+    pub config: CanonicalListenConfig,
+    pub explanation: GeneratedTargetExplanation,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -220,6 +247,16 @@ pub enum RuntimeError {
     UnknownPhase(String),
     #[error("phase handle {0:?} is not present in the compiled policy")]
     InvalidPhaseHandle(PhaseHandle),
+    #[error("generated target handle {0:?} is not valid for this session")]
+    InvalidGeneratedTarget(GeneratedTargetHandle),
+    #[error("generated targets must be based on baseline or a compiled phase")]
+    InvalidGeneratedBase,
+    #[error("generated target model or eager-EOT presence does not match the session")]
+    InvalidGeneratedConfiguration,
+    #[error("the four-slot generated target arena has no reclaimable slot")]
+    GeneratedTargetCapacity,
+    #[error("generated target generation exhausted")]
+    GeneratedTargetGenerationExhausted,
     #[error("the session requires a new provider connection")]
     ReconnectRequired,
     #[error("transition identifier exhausted")]

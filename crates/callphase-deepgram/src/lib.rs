@@ -215,6 +215,55 @@ pub enum ProviderControlEvent {
     VoiceAgentFatal(ProviderFatalError),
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "PascalCase")]
+pub enum RawFluxTurnEvent {
+    Update,
+    StartOfTurn,
+    EagerEndOfTurn,
+    TurnResumed,
+    EndOfTurn,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct RawFluxTurnSignal {
+    pub sequence_id: u64,
+    pub turn_index: u64,
+    pub event: RawFluxTurnEvent,
+    pub transcript: String,
+    pub languages: Vec<String>,
+    pub word_count: usize,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ConversationRole {
+    User,
+    Assistant,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct VoiceAgentConversationSignal {
+    pub role: ConversationRole,
+    pub content: String,
+    pub languages: Vec<String>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
+pub enum ProviderSignalEvent {
+    RawFluxTurn(RawFluxTurnSignal),
+    VoiceAgentConversation(VoiceAgentConversationSignal),
+    VoiceAgentUserStartedSpeaking,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum DeepgramInbound {
+    Control(ProviderControlEvent),
+    Signal(ProviderSignalEvent),
+    Other,
+}
+
 #[derive(Debug, Error)]
 pub enum ControlEventParseError {
     #[error("provider message is not valid JSON: {0}")]
@@ -281,6 +330,27 @@ struct FatalErrorWire {
     description: Option<String>,
 }
 
+#[derive(Deserialize)]
+struct RawTurnInfoWire {
+    sequence_id: u64,
+    turn_index: u64,
+    event: RawFluxTurnEvent,
+    #[serde(default)]
+    transcript: String,
+    #[serde(default)]
+    languages: Vec<String>,
+    #[serde(default)]
+    words: Vec<serde_json::Value>,
+}
+
+#[derive(Deserialize)]
+struct VoiceConversationWire {
+    role: ConversationRole,
+    content: String,
+    #[serde(default)]
+    languages: Vec<String>,
+}
+
 /// Parses only provider control messages relevant to CallPhase.
 ///
 /// Transcript, audio, and other application-owned messages return `Ok(None)`.
@@ -288,12 +358,35 @@ pub fn parse_control_event(
     provider: ProviderKind,
     json: &str,
 ) -> Result<Option<ProviderControlEvent>, ControlEventParseError> {
+    let envelope: MessageEnvelope =
+        serde_json::from_str(json).map_err(ControlEventParseError::InvalidJson)?;
+    if matches!(
+        (provider, envelope.message_type.as_deref()),
+        (ProviderKind::RawFluxV2, Some("TurnInfo"))
+            | (
+                ProviderKind::VoiceAgent,
+                Some("ConversationText" | "UserStartedSpeaking")
+            )
+    ) {
+        return Ok(None);
+    }
+    Ok(match parse_inbound(provider, json)? {
+        DeepgramInbound::Control(event) => Some(event),
+        DeepgramInbound::Signal(_) | DeepgramInbound::Other => None,
+    })
+}
+
+/// Parses a Deepgram JSON message once and classifies CallPhase control and trigger signals.
+pub fn parse_inbound(
+    provider: ProviderKind,
+    json: &str,
+) -> Result<DeepgramInbound, ControlEventParseError> {
     let value: serde_json::Value =
         serde_json::from_str(json).map_err(ControlEventParseError::InvalidJson)?;
     let envelope: MessageEnvelope =
         serde_json::from_value(value.clone()).map_err(ControlEventParseError::InvalidEnvelope)?;
     let Some(message_type) = envelope.message_type else {
-        return Ok(None);
+        return Ok(DeepgramInbound::Other);
     };
 
     macro_rules! decode {
@@ -361,9 +454,37 @@ pub fn parse_control_event(
                 description: wire.description,
             })
         }
-        _ => return Ok(None),
+        (ProviderKind::RawFluxV2, "TurnInfo") => {
+            let wire = decode!(RawTurnInfoWire);
+            return Ok(DeepgramInbound::Signal(ProviderSignalEvent::RawFluxTurn(
+                RawFluxTurnSignal {
+                    sequence_id: wire.sequence_id,
+                    turn_index: wire.turn_index,
+                    event: wire.event,
+                    transcript: wire.transcript,
+                    languages: wire.languages,
+                    word_count: wire.words.len(),
+                },
+            )));
+        }
+        (ProviderKind::VoiceAgent, "ConversationText") => {
+            let wire = decode!(VoiceConversationWire);
+            return Ok(DeepgramInbound::Signal(
+                ProviderSignalEvent::VoiceAgentConversation(VoiceAgentConversationSignal {
+                    role: wire.role,
+                    content: wire.content,
+                    languages: wire.languages,
+                }),
+            ));
+        }
+        (ProviderKind::VoiceAgent, "UserStartedSpeaking") => {
+            return Ok(DeepgramInbound::Signal(
+                ProviderSignalEvent::VoiceAgentUserStartedSpeaking,
+            ));
+        }
+        _ => return Ok(DeepgramInbound::Other),
     };
-    Ok(Some(event))
+    Ok(DeepgramInbound::Control(event))
 }
 
 pub fn compile_initial(policy: &CompiledPolicy) -> InitialListenArtifact {
@@ -723,6 +844,51 @@ mod tests {
         assert!(matches!(
             parse_control_event(ProviderKind::VoiceAgent, "not json"),
             Err(ControlEventParseError::InvalidJson(_))
+        ));
+    }
+
+    #[test]
+    fn unified_parser_classifies_flux_and_voice_agent_signals() {
+        let flux = parse_inbound(
+            ProviderKind::RawFluxV2,
+            r#"{
+                "type":"TurnInfo",
+                "sequence_id":11,
+                "turn_index":2,
+                "event":"EndOfTurn",
+                "transcript":"hola",
+                "languages":["es"],
+                "words":[{"word":"hola"}]
+            }"#,
+        )
+        .unwrap();
+        assert!(matches!(
+            flux,
+            DeepgramInbound::Signal(ProviderSignalEvent::RawFluxTurn(RawFluxTurnSignal {
+                event: RawFluxTurnEvent::EndOfTurn,
+                word_count: 1,
+                ..
+            }))
+        ));
+
+        let voice = parse_inbound(
+            ProviderKind::VoiceAgent,
+            r#"{
+                "type":"ConversationText",
+                "role":"user",
+                "content":"hola",
+                "languages":["es"]
+            }"#,
+        )
+        .unwrap();
+        assert!(matches!(
+            voice,
+            DeepgramInbound::Signal(ProviderSignalEvent::VoiceAgentConversation(
+                VoiceAgentConversationSignal {
+                    role: ConversationRole::User,
+                    ..
+                }
+            ))
         ));
     }
 }

@@ -1,0 +1,49 @@
+schema_version: callphase/v1
+session:
+  provider: raw_flux_v2
+  model: flux-general-multi
+  baseline:
+    languages:
+      mode: detect_then_lock
+      candidates: [en, es]
+phases:
+  collect_code:
+    profile: deepgram/high-reliability
+    vocabulary:
+      add: [verification code, account number]
+  order_item:
+    profile: deepgram/default
+    runtime_context_slots: [active_menu]
+automation:
+  events:
+    agent_asked_code: {}
+    menu_lookup_succeeded:
+      attributes:
+        category: string
+    order_section_finished: {}
+  context_slots:
+    active_menu:
+      max_terms: 40
+      default_priority: 80
+  rules:
+    collect_code:
+      on: { event: agent_asked_code }
+      select: collect_code
+      priority: 200
+      lifetime: next_user_turn
+    order_item:
+      on:
+        event: menu_lookup_succeeded
+        where:
+          category: { present: true }
+      select: order_item
+      priority: 150
+      lifetime:
+        until_event: order_section_finished
+    account_help:
+      on:
+        transcript:
+          speaker: user
+          any_phrase: [account help, help with my account]
+      select: collect_code
+      lifetime: persistent

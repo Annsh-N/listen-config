@@ -3,26 +3,40 @@
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use callphase_core::{CompiledPolicy, Compiler, Model, PhaseBuilder, PolicyBuilder, ProviderKind};
+use callphase_core::{
+    AutomationBuilder, CompiledPolicy, Compiler, ContextSlotDefinition, Model, PhaseBuilder,
+    PolicyBuilder, ProviderKind,
+};
 use callphase_deepgram::{
     ProviderControlEvent, RawFluxConfigureFailure, RawFluxConfigureSuccess, RawFluxConnected,
     RawFluxThresholdState, VoiceAgentWarning,
 };
 use callphase_runtime::{
-    ConnectionEpoch, EchoField, EventOutcome, ListenTarget, ReconnectReason, RequestOutcome,
-    RuntimeError, RuntimeOptions, RuntimeSession, SessionArtifact, SessionState, SessionStatus,
-    Startup, TimeoutOutcome, TransitionId, TransportFailure, TransportFailureKind,
-    TransportOutcome, UPDATE_LISTEN_UNSUPPORTED_FIELDS_CHANGED,
+    ConnectionEpoch, EchoField, EventOutcome, GeneratedTarget, GeneratedTargetExplanation,
+    ListenTarget, ReconnectReason, RequestOutcome, RuntimeError, RuntimeOptions, RuntimeSession,
+    SessionArtifact, SessionState, SessionStatus, Startup, TimeoutOutcome, TransitionId,
+    TransportFailure, TransportFailureKind, TransportOutcome,
+    UPDATE_LISTEN_UNSUPPORTED_FIELDS_CHANGED,
 };
 use proptest::prelude::*;
 
 fn policy(provider: ProviderKind) -> Arc<CompiledPolicy> {
+    let automation = AutomationBuilder::new()
+        .context_slot(
+            "terms",
+            ContextSlotDefinition {
+                max_terms: 100,
+                default_priority: 50,
+            },
+        )
+        .build();
     let document = PolicyBuilder::new(provider, Model::FluxGeneralMulti)
         .allow_experimental_profiles(true)
         .phase(
             "a",
             PhaseBuilder::new()
                 .profile("deepgram/high-reliability")
+                .runtime_context_slot("terms")
                 .build(),
         )
         .phase(
@@ -39,6 +53,7 @@ fn policy(provider: ProviderKind) -> Arc<CompiledPolicy> {
                 .profile("callphase/pause-tolerant")
                 .build(),
         )
+        .automation(automation)
         .build();
     Arc::new(Compiler::new().compile(&document).unwrap())
 }
@@ -525,4 +540,119 @@ fn old_connection_epoch_is_ignored_even_when_event_would_otherwise_acknowledge()
     );
     assert!(matches!(outcome, EventOutcome::IgnoredStaleEpoch { .. }));
     assert_eq!(session.snapshot().pending.unwrap().target, action.target);
+}
+
+#[test]
+fn generated_targets_remain_bounded_while_an_older_update_is_pending() {
+    let policy = policy(ProviderKind::VoiceAgent);
+    let mut session = RuntimeSession::with_startup(
+        Arc::clone(&policy),
+        Startup::AlreadyApplied(ListenTarget::Baseline),
+        RuntimeOptions::default(),
+    )
+    .unwrap();
+    let base = target(&policy, "a");
+    let slot = policy.context_slot_handle("terms").unwrap();
+    let generated = |term: String| {
+        let mut config = policy.phase("a").unwrap().desired.clone();
+        config.keyterms = vec![term];
+        GeneratedTarget {
+            config,
+            explanation: GeneratedTargetExplanation {
+                base,
+                context: vec![callphase_runtime::ContextGeneration {
+                    slot,
+                    generation: 1,
+                }],
+                language_lock: None,
+                excluded_terms: vec![],
+            },
+        }
+    };
+    session
+        .request_generated(generated("first".to_owned()))
+        .unwrap();
+    let pending = session.next_action(Instant::now()).unwrap().unwrap();
+    for index in 0..10_000 {
+        session
+            .request_generated(generated(format!("term-{index}")))
+            .unwrap();
+    }
+    let latest = session.desired();
+    assert_ne!(latest, pending.target);
+    assert!(matches!(latest, ListenTarget::Generated(_)));
+    assert!(matches!(
+        session.handle_provider_event(
+            pending.connection_epoch,
+            ProviderControlEvent::VoiceAgentListenUpdated,
+            Instant::now(),
+        ),
+        EventOutcome::Acknowledged {
+            follow_up_required: true,
+            ..
+        }
+    ));
+    assert_eq!(
+        session.next_action(Instant::now()).unwrap().unwrap().target,
+        latest
+    );
+}
+
+#[test]
+fn generated_targets_cannot_change_static_thresholds() {
+    let policy = policy(ProviderKind::VoiceAgent);
+    let mut session = RuntimeSession::new(Arc::clone(&policy));
+    let mut config = policy.baseline.clone();
+    config.eot_threshold = 0.9;
+    assert!(matches!(
+        session.request_generated(GeneratedTarget {
+            config,
+            explanation: GeneratedTargetExplanation {
+                base: ListenTarget::Baseline,
+                context: vec![],
+                language_lock: None,
+                excluded_terms: vec![],
+            },
+        }),
+        Err(RuntimeError::InvalidGeneratedConfiguration)
+    ));
+}
+
+#[test]
+fn generated_targets_validate_context_language_and_normalization() {
+    let policy = policy(ProviderKind::VoiceAgent);
+    let mut session = RuntimeSession::new(Arc::clone(&policy));
+
+    let mut language = policy.baseline.clone();
+    language.language_hints = vec!["es".to_owned()];
+    assert!(matches!(
+        session.request_generated(GeneratedTarget {
+            config: language,
+            explanation: GeneratedTargetExplanation {
+                base: ListenTarget::Baseline,
+                context: vec![],
+                language_lock: Some("es".to_owned()),
+                excluded_terms: vec![],
+            },
+        }),
+        Err(RuntimeError::InvalidGeneratedConfiguration)
+    ));
+
+    let mut keyterms = policy.phase("a").unwrap().desired.clone();
+    keyterms.keyterms = vec!["e\u{301}".to_owned()];
+    assert!(matches!(
+        session.request_generated(GeneratedTarget {
+            config: keyterms,
+            explanation: GeneratedTargetExplanation {
+                base: target(&policy, "a"),
+                context: vec![callphase_runtime::ContextGeneration {
+                    slot: policy.context_slot_handle("terms").unwrap(),
+                    generation: 1,
+                }],
+                language_lock: None,
+                excluded_terms: vec![],
+            },
+        }),
+        Err(RuntimeError::InvalidGeneratedConfiguration)
+    ));
 }

@@ -147,6 +147,7 @@ mod tests {
         for source in [
             include_str!("../../../examples/basic.yaml"),
             include_str!("../../../examples/voice-agent.yaml"),
+            include_str!("../../../examples/automation.yaml"),
         ] {
             let document = parse_yaml(source).unwrap();
             Compiler::new().compile(&document).unwrap();

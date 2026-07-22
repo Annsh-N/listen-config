@@ -7,6 +7,7 @@ use serde::{Deserialize, Serialize};
 use unicode_normalization::UnicodeNormalization;
 use unicode_segmentation::UnicodeSegmentation;
 
+use crate::automation::{compile_automation, validate_automation_ids};
 use crate::capability::{
     CapabilitySnapshot, EAGER_EOT_THRESHOLD_MAX, EAGER_EOT_THRESHOLD_MIN, EOT_THRESHOLD_MAX,
     EOT_THRESHOLD_MIN, EOT_TIMEOUT_MAX_MS, EOT_TIMEOUT_MIN_MS, KEYTERM_LIMIT, KEYTERM_TOKEN_LIMIT,
@@ -88,6 +89,7 @@ impl Compiler {
         }
 
         validate_document_ids(document, &mut diagnostics);
+        validate_automation_ids(&document.automation, validate_user_id, &mut diagnostics);
 
         let custom_profiles = document
             .profiles
@@ -167,6 +169,7 @@ impl Compiler {
 
         let baseline_eager_enabled = baseline.eager_eot_threshold.value.is_some();
         let baseline_config = baseline.canonical();
+        let baseline_keyterms = baseline.sorted_prioritized_terms();
         let baseline_explanation = baseline.explanation();
         let mut compiled_phases = Vec::with_capacity(document.phases.len());
 
@@ -238,10 +241,32 @@ impl Compiler {
                 handle: PhaseHandle(index as u32),
                 desired: desired.canonical(),
                 explanation: desired.explanation(),
+                context_slots: Vec::new(),
+                keyterms: desired.sorted_prioritized_terms(),
             });
         }
 
         diagnostics.extend(resolver.take_diagnostics());
+
+        let phase_index: BTreeMap<_, _> = compiled_phases
+            .iter()
+            .map(|phase| (phase.id.clone(), phase.handle))
+            .collect();
+        let automation = compile_automation(
+            &document.automation,
+            &phase_index,
+            &document.phases,
+            &baseline_config,
+            &compiled_phases,
+            &mut diagnostics,
+        );
+        for phase in &mut compiled_phases {
+            phase.context_slots = automation
+                .phase_slots
+                .get(&phase.handle)
+                .cloned()
+                .unwrap_or_default();
+        }
 
         let has_errors = diagnostics
             .iter()
@@ -257,10 +282,6 @@ impl Compiler {
         }
 
         let warnings = diagnostics;
-        let phase_index = compiled_phases
-            .iter()
-            .map(|phase| (phase.id.clone(), phase.handle))
-            .collect();
         Ok(CompiledPolicy {
             metadata: CompilationMetadata {
                 capability_snapshot: self.capabilities.name.to_owned(),
@@ -269,11 +290,17 @@ impl Compiler {
             provider: document.session.provider,
             model: document.session.model,
             baseline: baseline_config,
+            baseline_keyterms,
             baseline_explanation,
             phases: compiled_phases,
             warnings,
             excluded_terms,
+            automation: automation.automation,
             phase_index,
+            event_index: automation.event_index,
+            rule_index: automation.rule_index,
+            group_index: automation.group_index,
+            context_slot_index: automation.context_slot_index,
         })
     }
 }
@@ -285,13 +312,27 @@ pub struct CompiledPolicy {
     pub provider: ProviderKind,
     pub model: Model,
     pub baseline: CanonicalListenConfig,
+    pub baseline_keyterms: Vec<crate::CompiledKeyterm>,
     pub baseline_explanation: ConfigExplanation,
     pub phases: Vec<CompiledPhase>,
     pub warnings: Vec<Diagnostic>,
     pub excluded_terms: Vec<ExcludedTerm>,
+    pub automation: crate::CompiledAutomation,
     #[serde(skip)]
     #[schemars(skip)]
     phase_index: BTreeMap<String, PhaseHandle>,
+    #[serde(skip)]
+    #[schemars(skip)]
+    event_index: BTreeMap<String, crate::EventHandle>,
+    #[serde(skip)]
+    #[schemars(skip)]
+    rule_index: BTreeMap<String, crate::RuleHandle>,
+    #[serde(skip)]
+    #[schemars(skip)]
+    group_index: BTreeMap<String, crate::GroupHandle>,
+    #[serde(skip)]
+    #[schemars(skip)]
+    context_slot_index: BTreeMap<String, crate::ContextSlotHandle>,
 }
 
 impl CompiledPolicy {
@@ -310,6 +351,22 @@ impl CompiledPolicy {
 
     pub fn explain(&self, id: &str) -> Option<&ConfigExplanation> {
         self.phase(id).map(|phase| &phase.explanation)
+    }
+
+    pub fn event_handle(&self, id: &str) -> Option<crate::EventHandle> {
+        self.event_index.get(id).copied()
+    }
+
+    pub fn rule_handle(&self, id: &str) -> Option<crate::RuleHandle> {
+        self.rule_index.get(id).copied()
+    }
+
+    pub fn group_handle(&self, id: &str) -> Option<crate::GroupHandle> {
+        self.group_index.get(id).copied()
+    }
+
+    pub fn context_slot_handle(&self, id: &str) -> Option<crate::ContextSlotHandle> {
+        self.context_slot_index.get(id).copied()
     }
 }
 
@@ -357,6 +414,24 @@ impl ResolvedState {
             },
         );
         terms.into_iter().map(|(value, _)| value.clone()).collect()
+    }
+
+    fn sorted_prioritized_terms(&self) -> Vec<crate::CompiledKeyterm> {
+        let mut terms: Vec<_> = self
+            .vocabulary
+            .iter()
+            .map(|(value, priority)| crate::CompiledKeyterm {
+                value: value.clone(),
+                priority: *priority,
+            })
+            .collect();
+        terms.sort_by(|left, right| {
+            right
+                .priority
+                .cmp(&left.priority)
+                .then_with(|| left.value.cmp(&right.value))
+        });
+        terms
     }
 
     fn canonical(&self) -> CanonicalListenConfig {
@@ -1058,7 +1133,7 @@ fn validate_document_ids(document: &PolicyDocument, diagnostics: &mut Vec<Diagno
     }
 }
 
-fn validate_user_id(id: &str, path: &str, diagnostics: &mut Vec<Diagnostic>) {
+pub(crate) fn validate_user_id(id: &str, path: &str, diagnostics: &mut Vec<Diagnostic>) {
     let mut characters = id.chars();
     let valid = id.len() <= 64
         && matches!(characters.next(), Some('a'..='z'))

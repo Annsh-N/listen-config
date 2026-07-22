@@ -25,17 +25,22 @@ YAML / JSON / Rust builders
             |
             v
   deterministic Compiler
-       |           |
-       v           v
- baseline     phase desired states
-       \           /
-        Deepgram adapter
-          |       |
-          v       v
-   initial data  control message
-          \       /
-           runtime session
-      desired / pending / applied
+            |
+            v
+       CompiledPolicy
+            |
+            v
+  trigger selection session <--- events / transcripts / context
+            |
+            v
+       runtime session
+  desired / pending / applied
+            |
+            v
+      Deepgram adapter
+            |
+            v
+ initial data / control message
 ```
 
 Configuration parsing, policy resolution, and provider serialization are separate
@@ -45,6 +50,11 @@ parse user configuration.
 The runtime crate is a synchronous controller for one connection. It shares the immutable
 compiled policy through `Arc`, retains one pending operation, and stores only the latest desired
 target. The host serializes access and owns transport, timers, audio, and reconnection.
+
+The trigger crate compiles shared matcher indexes and owns per-session automatic candidates,
+runtime vocabulary, and language-lock state. It feeds desired targets into the runtime; provider
+acknowledgement and reconnect semantics remain unchanged. Generated targets use a fixed four-slot
+session arena, so repeated context changes do not create an unbounded history.
 
 ## Invariants
 
@@ -62,6 +72,10 @@ target. The host serializes access and owns transport, timers, audio, and reconn
 9. A timeout or ambiguous provider state requires a fresh connection; updates are never retried
    blindly.
 10. Connection epochs prevent late events from an old socket from mutating a restarted session.
+11. Trigger inputs are strictly ordered and duplicate inputs cannot reactivate rules.
+12. Provisional speech never changes listening configuration.
+13. Applied and pending generated targets cannot be evicted.
+14. Runtime context replacement either succeeds completely or leaves prior context unchanged.
 
 ## Capability Evolution
 

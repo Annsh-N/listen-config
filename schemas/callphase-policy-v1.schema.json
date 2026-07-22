@@ -7,6 +7,17 @@
       "type": "boolean",
       "default": false
     },
+    "automation": {
+      "$ref": "#/$defs/AutomationDefinition",
+      "default": {
+        "context_overflow": "error",
+        "context_slots": {},
+        "events": {},
+        "fallback": "baseline",
+        "language_confirmation_turns": 1,
+        "rules": {}
+      }
+    },
     "phases": {
       "type": "object",
       "additionalProperties": {
@@ -41,6 +52,124 @@
     "session"
   ],
   "$defs": {
+    "ApplicationEventRule": {
+      "type": "object",
+      "properties": {
+        "event": {
+          "type": "string"
+        },
+        "where": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/AttributePredicate"
+          },
+          "default": {}
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "event"
+      ]
+    },
+    "AttributePredicate": {
+      "type": "object",
+      "properties": {
+        "equals": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AttributeValue"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "not_equals": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AttributeValue"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "present": {
+          "type": [
+            "boolean",
+            "null"
+          ],
+          "default": null
+        }
+      },
+      "additionalProperties": false
+    },
+    "AttributeType": {
+      "type": "string",
+      "enum": [
+        "string",
+        "integer",
+        "boolean"
+      ]
+    },
+    "AttributeValue": {
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "integer",
+          "format": "int64"
+        },
+        {
+          "type": "string"
+        }
+      ]
+    },
+    "AutomationDefinition": {
+      "type": "object",
+      "properties": {
+        "context_overflow": {
+          "$ref": "#/$defs/VocabularyOverflow",
+          "default": "error"
+        },
+        "context_slots": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/ContextSlotDefinition"
+          },
+          "default": {}
+        },
+        "events": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/EventDefinition"
+          },
+          "default": {}
+        },
+        "fallback": {
+          "type": "string",
+          "default": "baseline"
+        },
+        "language_confirmation_turns": {
+          "type": "integer",
+          "format": "uint8",
+          "default": 1,
+          "maximum": 255,
+          "minimum": 0
+        },
+        "rules": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/RuleDefinition"
+          },
+          "default": {}
+        }
+      },
+      "additionalProperties": false
+    },
     "BaselineDefinition": {
       "type": "object",
       "properties": {
@@ -70,6 +199,68 @@
         }
       },
       "additionalProperties": false
+    },
+    "ContextSlotDefinition": {
+      "type": "object",
+      "properties": {
+        "default_priority": {
+          "type": "integer",
+          "format": "uint8",
+          "default": 50,
+          "maximum": 255,
+          "minimum": 0
+        },
+        "max_terms": {
+          "type": "integer",
+          "format": "uint8",
+          "default": 100,
+          "maximum": 255,
+          "minimum": 0
+        }
+      },
+      "additionalProperties": false
+    },
+    "DurationLifetime": {
+      "type": "object",
+      "properties": {
+        "duration_ms": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "duration_ms"
+      ]
+    },
+    "EventDefinition": {
+      "type": "object",
+      "properties": {
+        "attributes": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/AttributeType"
+          },
+          "default": {}
+        }
+      },
+      "additionalProperties": false
+    },
+    "LanguageMatcherDefinition": {
+      "type": "object",
+      "properties": {
+        "any_of": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "any_of"
+      ]
     },
     "LanguagePolicy": {
       "oneOf": [
@@ -174,6 +365,18 @@
         }
       ]
     },
+    "LanguageRuleSource": {
+      "type": "object",
+      "properties": {
+        "language": {
+          "$ref": "#/$defs/LanguageMatcherDefinition"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "language"
+      ]
+    },
     "ListenOverrides": {
       "type": "object",
       "properties": {
@@ -246,6 +449,13 @@
           ],
           "default": null
         },
+        "runtime_context_slots": {
+          "type": "array",
+          "default": [],
+          "items": {
+            "type": "string"
+          }
+        },
         "vocabulary": {
           "$ref": "#/$defs/VocabularyDeclaration",
           "default": {
@@ -302,6 +512,84 @@
         "voice_agent"
       ]
     },
+    "RuleDefinition": {
+      "type": "object",
+      "properties": {
+        "effective": {
+          "$ref": "#/$defs/RuleEffective",
+          "default": "immediate"
+        },
+        "group": {
+          "type": "string",
+          "default": "workflow"
+        },
+        "lifetime": {
+          "$ref": "#/$defs/RuleLifetime",
+          "default": "persistent"
+        },
+        "on": {
+          "$ref": "#/$defs/RuleSourceDefinition"
+        },
+        "priority": {
+          "type": "integer",
+          "format": "uint8",
+          "default": 100,
+          "maximum": 255,
+          "minimum": 0
+        },
+        "select": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "on",
+        "select"
+      ]
+    },
+    "RuleEffective": {
+      "type": "string",
+      "enum": [
+        "immediate",
+        "before_next_user_turn"
+      ]
+    },
+    "RuleLifetime": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/RuleLifetimeKeyword"
+        },
+        {
+          "$ref": "#/$defs/UntilEventLifetime"
+        },
+        {
+          "$ref": "#/$defs/DurationLifetime"
+        }
+      ]
+    },
+    "RuleLifetimeKeyword": {
+      "type": "string",
+      "enum": [
+        "persistent",
+        "next_user_turn"
+      ]
+    },
+    "RuleSourceDefinition": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ApplicationEventRule"
+        },
+        {
+          "$ref": "#/$defs/TranscriptRuleSource"
+        },
+        {
+          "$ref": "#/$defs/TurnRuleSource"
+        },
+        {
+          "$ref": "#/$defs/LanguageRuleSource"
+        }
+      ]
+    },
     "SessionDefinition": {
       "type": "object",
       "properties": {
@@ -330,6 +618,107 @@
         {
           "$ref": "#/$defs/PrioritizedTerm"
         }
+      ]
+    },
+    "TranscriptMatcherDefinition": {
+      "type": "object",
+      "properties": {
+        "all_phrases": {
+          "type": "array",
+          "default": [],
+          "items": {
+            "type": "string"
+          }
+        },
+        "any_phrase": {
+          "type": "array",
+          "default": [],
+          "items": {
+            "type": "string"
+          }
+        },
+        "case_sensitive": {
+          "type": "boolean",
+          "default": false
+        },
+        "exact": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
+        "none_phrase": {
+          "type": "array",
+          "default": [],
+          "items": {
+            "type": "string"
+          }
+        },
+        "regex": {
+          "type": "array",
+          "default": [],
+          "items": {
+            "type": "string"
+          }
+        },
+        "speaker": {
+          "$ref": "#/$defs/TranscriptSpeaker"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "speaker"
+      ]
+    },
+    "TranscriptRuleSource": {
+      "type": "object",
+      "properties": {
+        "transcript": {
+          "$ref": "#/$defs/TranscriptMatcherDefinition"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "transcript"
+      ]
+    },
+    "TranscriptSpeaker": {
+      "type": "string",
+      "enum": [
+        "user",
+        "assistant"
+      ]
+    },
+    "TurnRuleSource": {
+      "type": "object",
+      "properties": {
+        "turn": {
+          "$ref": "#/$defs/TurnSignalKind"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "turn"
+      ]
+    },
+    "TurnSignalKind": {
+      "type": "string",
+      "enum": [
+        "user_started",
+        "user_ended"
+      ]
+    },
+    "UntilEventLifetime": {
+      "type": "object",
+      "properties": {
+        "until_event": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "until_event"
       ]
     },
     "VocabularyDeclaration": {

@@ -18,6 +18,7 @@
 //! # Ok::<(), callphase_core::CompilationFailure>(())
 //! ```
 
+mod automation;
 mod builder;
 mod capability;
 mod compiler;
@@ -25,7 +26,9 @@ mod diagnostic;
 mod profiles;
 mod types;
 
-pub use builder::{PhaseBuilder, PolicyBuilder, ProfileBuilder, VocabularyBuilder};
+pub use builder::{
+    AutomationBuilder, PhaseBuilder, PolicyBuilder, ProfileBuilder, RuleBuilder, VocabularyBuilder,
+};
 pub use capability::{CapabilitySnapshot, DEEPGRAM_CAPABILITY_SNAPSHOT, DEEPGRAM_DOCS_VERIFIED_ON};
 pub use compiler::{CompiledPolicy, Compiler, KeytermTokenCounter, TokenCount, TokenCountKind};
 pub use diagnostic::{CompilationFailure, Diagnostic, Severity};

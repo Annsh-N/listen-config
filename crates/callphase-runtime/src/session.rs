@@ -1,17 +1,22 @@
 use std::sync::Arc;
 use std::time::Instant;
 
-use callphase_core::{CanonicalListenConfig, CompiledPolicy, ProviderKind};
+use callphase_core::{
+    CanonicalListenConfig, CompiledPolicy, ContextSlotHandle, LanguageStrategy, ProviderKind,
+};
 use callphase_deepgram::{
     ProviderControlEvent, ProviderFatalError, RawFluxConfigureFailure, RawFluxConfigureSuccess,
     VoiceAgentWarning, compile_initial_for, compile_transition,
 };
+use language_tags::LanguageTag;
+use unicode_normalization::UnicodeNormalization;
 
 use crate::{
-    ConnectionEpoch, EchoField, EventOutcome, ListenTarget, OperationKind, PendingOperation,
-    ReconnectReason, RequestOutcome, RuntimeError, RuntimeOptions, SessionAction, SessionArtifact,
-    SessionSnapshot, SessionState, SessionStatus, Startup, TimeoutOutcome, TransitionId,
-    TransportFailure, TransportOutcome, UPDATE_LISTEN_UNSUPPORTED_FIELDS_CHANGED,
+    ConnectionEpoch, EchoField, EventOutcome, GeneratedTarget, GeneratedTargetHandle, ListenTarget,
+    OperationKind, PendingOperation, ReconnectReason, RequestOutcome, RuntimeError, RuntimeOptions,
+    SessionAction, SessionArtifact, SessionSnapshot, SessionState, SessionStatus, Startup,
+    TimeoutOutcome, TransitionId, TransportFailure, TransportOutcome,
+    UPDATE_LISTEN_UNSUPPORTED_FIELDS_CHANGED,
 };
 
 /// Desired-state controller for one Deepgram connection.
@@ -22,6 +27,12 @@ pub struct RuntimeSession {
     connection_epoch: ConnectionEpoch,
     next_transition_id: u64,
     options: RuntimeOptions,
+    generated: [GeneratedSlot; 4],
+}
+
+struct GeneratedSlot {
+    generation: u32,
+    target: Option<GeneratedTarget>,
 }
 
 impl RuntimeSession {
@@ -59,6 +70,10 @@ impl RuntimeSession {
             connection_epoch: ConnectionEpoch(1),
             next_transition_id: 1,
             options,
+            generated: std::array::from_fn(|_| GeneratedSlot {
+                generation: 0,
+                target: None,
+            }),
         })
     }
 
@@ -98,7 +113,7 @@ impl RuntimeSession {
     }
 
     pub fn request_target(&mut self, target: ListenTarget) -> Result<RequestOutcome, RuntimeError> {
-        validate_target(&self.policy, target)?;
+        self.validate_target(target)?;
         if self.desired == target {
             return Ok(RequestOutcome::AlreadyDesired { target });
         }
@@ -117,10 +132,93 @@ impl RuntimeSession {
             self.state = SessionState::Ready {
                 applied: Some(target),
             };
+            self.collect_generated();
             return Ok(RequestOutcome::AppliedLocally { target, superseded });
         }
-
+        self.collect_generated();
         Ok(RequestOutcome::Accepted { target, superseded })
+    }
+
+    pub fn request_generated(
+        &mut self,
+        target: GeneratedTarget,
+    ) -> Result<RequestOutcome, RuntimeError> {
+        if matches!(target.explanation.base, ListenTarget::Generated(_)) {
+            return Err(RuntimeError::InvalidGeneratedBase);
+        }
+        self.validate_target(target.explanation.base)?;
+        if target.config.model != self.policy.model
+            || target.config.eager_eot_threshold.is_some()
+                != self.policy.baseline.eager_eot_threshold.is_some()
+        {
+            return Err(RuntimeError::InvalidGeneratedConfiguration);
+        }
+        let (base, allowed_context) = match target.explanation.base {
+            ListenTarget::Baseline => (&self.policy.baseline, &[][..]),
+            ListenTarget::Phase(handle) => {
+                let phase = self
+                    .policy
+                    .phase_by_handle(handle)
+                    .ok_or(RuntimeError::InvalidPhaseHandle(handle))?;
+                (&phase.desired, phase.context_slots.as_slice())
+            }
+            ListenTarget::Generated(_) => return Err(RuntimeError::InvalidGeneratedBase),
+        };
+        if target.config.eot_threshold != base.eot_threshold
+            || target.config.eager_eot_threshold != base.eager_eot_threshold
+            || target.config.eot_timeout_ms != base.eot_timeout_ms
+            || target.config.language_strategy != base.language_strategy
+            || target.config.keyterms.len() > 100
+            || !valid_generated_keyterms(&target.config.keyterms)
+            || !valid_generated_context(&target, allowed_context, base)
+            || !valid_generated_language(&target, base)
+        {
+            return Err(RuntimeError::InvalidGeneratedConfiguration);
+        }
+        if let Some(handle) = self.find_generated(&target) {
+            return self.request_target(ListenTarget::Generated(handle));
+        }
+
+        let protected = self.protected_generated_slots();
+        let slot = self
+            .generated
+            .iter()
+            .enumerate()
+            .find(|(index, _)| !protected[*index])
+            .map(|(index, _)| index)
+            .ok_or(RuntimeError::GeneratedTargetCapacity)?;
+        let generation = self.generated[slot]
+            .generation
+            .checked_add(1)
+            .ok_or(RuntimeError::GeneratedTargetGenerationExhausted)?;
+        self.generated[slot].generation = generation;
+        self.generated[slot].target = Some(target);
+        let handle = GeneratedTargetHandle {
+            slot: slot as u8,
+            generation,
+        };
+        match self.request_target(ListenTarget::Generated(handle)) {
+            Ok(outcome) => Ok(outcome),
+            Err(error) => {
+                self.generated[slot].target = None;
+                Err(error)
+            }
+        }
+    }
+
+    pub fn generated_target(&self, handle: GeneratedTargetHandle) -> Option<&GeneratedTarget> {
+        self.generated
+            .get(handle.slot as usize)
+            .filter(|slot| slot.generation == handle.generation)
+            .and_then(|slot| slot.target.as_ref())
+    }
+
+    pub fn config_for_target(
+        &self,
+        target: ListenTarget,
+    ) -> Result<&CanonicalListenConfig, RuntimeError> {
+        self.validate_target(target)?;
+        Ok(self.config_for(target))
     }
 
     /// Reserves and returns the next provider artifact, if one is needed.
@@ -154,6 +252,7 @@ impl RuntimeSession {
                     self.state = SessionState::Ready {
                         applied: Some(self.desired),
                     };
+                    self.collect_generated();
                     return Ok(None);
                 };
                 SessionArtifact::Control(artifact)
@@ -198,6 +297,7 @@ impl RuntimeSession {
             return false;
         }
         self.state = SessionState::Ready { applied };
+        self.collect_generated();
         true
     }
 
@@ -310,6 +410,7 @@ impl RuntimeSession {
             target: pending.target,
         };
         self.state = SessionState::NeedsReconnect { reason };
+        self.collect_generated();
         TimeoutOutcome::ReconnectRequired
     }
 
@@ -327,6 +428,7 @@ impl RuntimeSession {
         self.state = SessionState::NeedsReconnect {
             reason: ReconnectReason::TransportLost(failure),
         };
+        self.collect_generated();
         TransportOutcome::ReconnectRequired
     }
 
@@ -338,6 +440,7 @@ impl RuntimeSession {
             .ok_or(RuntimeError::ConnectionEpochExhausted)?;
         self.connection_epoch = ConnectionEpoch(next);
         self.state = SessionState::Ready { applied: None };
+        self.collect_generated();
         Ok(self.connection_epoch)
     }
 
@@ -388,6 +491,75 @@ impl RuntimeSession {
                     .phase_by_handle(handle)
                     .expect("runtime targets are validated")
                     .desired
+            }
+            ListenTarget::Generated(handle) => {
+                &self
+                    .generated_target(handle)
+                    .expect("runtime targets are validated")
+                    .config
+            }
+        }
+    }
+
+    fn validate_target(&self, target: ListenTarget) -> Result<(), RuntimeError> {
+        match target {
+            ListenTarget::Baseline => Ok(()),
+            ListenTarget::Phase(handle) if self.policy.phase_by_handle(handle).is_some() => Ok(()),
+            ListenTarget::Phase(handle) => Err(RuntimeError::InvalidPhaseHandle(handle)),
+            ListenTarget::Generated(handle) if self.generated_target(handle).is_some() => Ok(()),
+            ListenTarget::Generated(handle) => Err(RuntimeError::InvalidGeneratedTarget(handle)),
+        }
+    }
+
+    fn find_generated(&self, target: &GeneratedTarget) -> Option<GeneratedTargetHandle> {
+        self.generated.iter().enumerate().find_map(|(index, slot)| {
+            (slot.target.as_ref() == Some(target)).then_some(GeneratedTargetHandle {
+                slot: index as u8,
+                generation: slot.generation,
+            })
+        })
+    }
+
+    fn protected_generated_slots(&self) -> [bool; 4] {
+        let mut protected = [false; 4];
+        let mut protect = |target: ListenTarget| {
+            if let ListenTarget::Generated(handle) = target
+                && let Some(value) = protected.get_mut(handle.slot as usize)
+            {
+                *value = true;
+            }
+        };
+        match &self.state {
+            SessionState::Ready { applied } => {
+                if let Some(target) = applied {
+                    protect(*target);
+                }
+            }
+            SessionState::AwaitingAcknowledgement { applied, pending } => {
+                if let Some(target) = applied {
+                    protect(*target);
+                }
+                protect(pending.target);
+            }
+            SessionState::NeedsReconnect { reason } => match reason {
+                ReconnectReason::AcknowledgementTimeout { target, .. }
+                | ReconnectReason::FluxEchoMismatch { target, .. } => protect(*target),
+                _ => {}
+            },
+        }
+        protected
+    }
+
+    fn collect_generated(&mut self) {
+        let mut protected = self.protected_generated_slots();
+        if let ListenTarget::Generated(handle) = self.desired
+            && let Some(value) = protected.get_mut(handle.slot as usize)
+        {
+            *value = true;
+        }
+        for (index, slot) in self.generated.iter_mut().enumerate() {
+            if !protected[index] {
+                slot.target = None;
             }
         }
     }
@@ -448,6 +620,7 @@ impl RuntimeSession {
         self.state = SessionState::Ready {
             applied: Some(applied),
         };
+        self.collect_generated();
         EventOutcome::Acknowledged {
             applied,
             desired: self.desired,
@@ -488,6 +661,7 @@ impl RuntimeSession {
             self.state = SessionState::NeedsReconnect {
                 reason: reason.clone(),
             };
+            self.collect_generated();
             return EventOutcome::ReconnectRequired { reason };
         };
 
@@ -498,6 +672,7 @@ impl RuntimeSession {
         self.state = SessionState::Ready {
             applied: Some(applied),
         };
+        self.collect_generated();
         EventOutcome::Rejected {
             rejected: pending.target,
             applied,
@@ -516,6 +691,7 @@ impl RuntimeSession {
         self.state = SessionState::NeedsReconnect {
             reason: reason.clone(),
         };
+        self.collect_generated();
         EventOutcome::ReconnectRequired { reason }
     }
 }
@@ -525,5 +701,49 @@ fn validate_target(policy: &CompiledPolicy, target: ListenTarget) -> Result<(), 
         ListenTarget::Baseline => Ok(()),
         ListenTarget::Phase(handle) if policy.phase_by_handle(handle).is_some() => Ok(()),
         ListenTarget::Phase(handle) => Err(RuntimeError::InvalidPhaseHandle(handle)),
+        ListenTarget::Generated(handle) => Err(RuntimeError::InvalidGeneratedTarget(handle)),
+    }
+}
+
+fn valid_generated_keyterms(keyterms: &[String]) -> bool {
+    keyterms.iter().enumerate().all(|(index, term)| {
+        !term.is_empty()
+            && term.trim() == term
+            && !term.chars().any(char::is_control)
+            && term.nfc().eq(term.chars())
+            && !keyterms[..index].contains(term)
+    })
+}
+
+fn valid_generated_context(
+    target: &GeneratedTarget,
+    allowed: &[ContextSlotHandle],
+    base: &CanonicalListenConfig,
+) -> bool {
+    let context = &target.explanation.context;
+    context.iter().enumerate().all(|(index, generation)| {
+        allowed.contains(&generation.slot)
+            && !context[..index]
+                .iter()
+                .any(|previous| previous.slot == generation.slot)
+    }) && (target.config.keyterms == base.keyterms || !context.is_empty())
+}
+
+fn valid_generated_language(target: &GeneratedTarget, base: &CanonicalListenConfig) -> bool {
+    match (
+        &base.language_strategy,
+        target.explanation.language_lock.as_deref(),
+    ) {
+        (LanguageStrategy::DetectThenLock { candidates }, Some(language)) => {
+            let canonical = language
+                .parse::<LanguageTag>()
+                .is_ok_and(|tag| tag.to_string() == language);
+            canonical
+                && (candidates.is_empty() || candidates.iter().any(|value| value == language))
+                && target.config.language_hints.len() == 1
+                && target.config.language_hints[0] == language
+        }
+        (_, None) => target.config.language_hints == base.language_hints,
+        (_, Some(_)) => false,
     }
 }

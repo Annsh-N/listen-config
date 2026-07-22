@@ -8,5 +8,7 @@ fuzz_target!(|data: &[u8]| {
     if let Ok(text) = std::str::from_utf8(data) {
         let _ = callphase_deepgram::parse_control_event(ProviderKind::RawFluxV2, text);
         let _ = callphase_deepgram::parse_control_event(ProviderKind::VoiceAgent, text);
+        let _ = callphase_deepgram::parse_inbound(ProviderKind::RawFluxV2, text);
+        let _ = callphase_deepgram::parse_inbound(ProviderKind::VoiceAgent, text);
     }
 });

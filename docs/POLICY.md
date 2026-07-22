@@ -90,3 +90,19 @@ declarations. Evidence is classified as:
 Provider-default provenance has no separate evidence object because the source itself is
 the evidence category; the compilation metadata identifies the dated capability snapshot
 that defined those defaults.
+
+## Automation
+
+The optional `automation` section declares typed application events, runtime vocabulary slots,
+and phase-selection rules. Event attributes support string, integer, and boolean equality,
+inequality, and presence predicates. Transcript rules support exact text, any/all/negative
+phrases, and bounded linear-time Rust regular expressions.
+
+Rule priorities range from 0 through 255. The default group is `workflow`, default priority is
+100, default lifetime is `persistent`, and default activation is immediate. IDs and references
+are validated with the rest of the policy. Matcher counts, pattern lengths, event attributes,
+rules, and context slots have explicit compiler limits to bound retained state.
+
+Phases opt into runtime vocabulary through `runtime_context_slots`. The compiler retains static
+term priorities so dynamic composition can rank complete replacement arrays without losing Part 1
+vocabulary intent. See [Automation Reference](AUTOMATION.md) for runtime behavior.
