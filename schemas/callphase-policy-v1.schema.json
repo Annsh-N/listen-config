@@ -1,0 +1,399 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "PolicyDocument",
+  "type": "object",
+  "properties": {
+    "allow_experimental_profiles": {
+      "type": "boolean",
+      "default": false
+    },
+    "phases": {
+      "type": "object",
+      "additionalProperties": {
+        "$ref": "#/$defs/PhaseDefinition"
+      },
+      "default": {}
+    },
+    "profiles": {
+      "type": "object",
+      "additionalProperties": {
+        "$ref": "#/$defs/ProfileDefinition"
+      },
+      "default": {}
+    },
+    "schema_version": {
+      "type": "string"
+    },
+    "session": {
+      "$ref": "#/$defs/SessionDefinition"
+    },
+    "vocabulary_packs": {
+      "type": "object",
+      "additionalProperties": {
+        "$ref": "#/$defs/VocabularyPackDefinition"
+      },
+      "default": {}
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "session"
+  ],
+  "$defs": {
+    "BaselineDefinition": {
+      "type": "object",
+      "properties": {
+        "languages": {
+          "$ref": "#/$defs/LanguagePolicy",
+          "default": {
+            "mode": "inherit"
+          }
+        },
+        "overrides": {
+          "$ref": "#/$defs/ListenOverrides",
+          "default": {}
+        },
+        "profile": {
+          "type": "string",
+          "default": "deepgram/default"
+        },
+        "vocabulary": {
+          "$ref": "#/$defs/VocabularyDeclaration",
+          "default": {
+            "add": [],
+            "mode": "merge",
+            "overflow": "error",
+            "remove": [],
+            "use_packs": []
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "LanguagePolicy": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "mode": {
+              "type": "string",
+              "const": "inherit"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "mode"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "mode": {
+              "type": "string",
+              "const": "english"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "mode"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "mode": {
+              "type": "string",
+              "const": "auto"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "mode"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "hints": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "mode": {
+              "type": "string",
+              "const": "expected"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "mode",
+            "hints"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "hints": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "mode": {
+              "type": "string",
+              "const": "code_switching"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "mode",
+            "hints"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "candidates": {
+              "type": "array",
+              "default": [],
+              "items": {
+                "type": "string"
+              }
+            },
+            "mode": {
+              "type": "string",
+              "const": "detect_then_lock"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "mode"
+          ]
+        }
+      ]
+    },
+    "ListenOverrides": {
+      "type": "object",
+      "properties": {
+        "eager_eot_threshold": {
+          "$ref": "#/$defs/OverrideValue"
+        },
+        "eot_threshold": {
+          "$ref": "#/$defs/OverrideValue"
+        },
+        "eot_timeout_ms": {
+          "$ref": "#/$defs/OverrideValue2"
+        }
+      },
+      "additionalProperties": false
+    },
+    "Model": {
+      "type": "string",
+      "enum": [
+        "flux-general-en",
+        "flux-general-multi"
+      ]
+    },
+    "OverrideKeyword": {
+      "type": "string",
+      "enum": [
+        "inherit",
+        "clear"
+      ]
+    },
+    "OverrideValue": {
+      "anyOf": [
+        {
+          "type": "number",
+          "format": "double"
+        },
+        {
+          "$ref": "#/$defs/OverrideKeyword"
+        }
+      ]
+    },
+    "OverrideValue2": {
+      "anyOf": [
+        {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        {
+          "$ref": "#/$defs/OverrideKeyword"
+        }
+      ]
+    },
+    "PhaseDefinition": {
+      "type": "object",
+      "properties": {
+        "languages": {
+          "$ref": "#/$defs/LanguagePolicy",
+          "default": {
+            "mode": "inherit"
+          }
+        },
+        "overrides": {
+          "$ref": "#/$defs/ListenOverrides",
+          "default": {}
+        },
+        "profile": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
+        "vocabulary": {
+          "$ref": "#/$defs/VocabularyDeclaration",
+          "default": {
+            "add": [],
+            "mode": "merge",
+            "overflow": "error",
+            "remove": [],
+            "use_packs": []
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "PrioritizedTerm": {
+      "type": "object",
+      "properties": {
+        "priority": {
+          "type": "integer",
+          "format": "uint8",
+          "default": 50,
+          "maximum": 255,
+          "minimum": 0
+        },
+        "value": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "value"
+      ]
+    },
+    "ProfileDefinition": {
+      "type": "object",
+      "properties": {
+        "extends": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
+        "overrides": {
+          "$ref": "#/$defs/ListenOverrides",
+          "default": {}
+        }
+      },
+      "additionalProperties": false
+    },
+    "ProviderKind": {
+      "type": "string",
+      "enum": [
+        "raw_flux_v2",
+        "voice_agent"
+      ]
+    },
+    "SessionDefinition": {
+      "type": "object",
+      "properties": {
+        "baseline": {
+          "$ref": "#/$defs/BaselineDefinition"
+        },
+        "model": {
+          "$ref": "#/$defs/Model"
+        },
+        "provider": {
+          "$ref": "#/$defs/ProviderKind"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "provider",
+        "model",
+        "baseline"
+      ]
+    },
+    "TermDefinition": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "$ref": "#/$defs/PrioritizedTerm"
+        }
+      ]
+    },
+    "VocabularyDeclaration": {
+      "type": "object",
+      "properties": {
+        "add": {
+          "type": "array",
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/TermDefinition"
+          }
+        },
+        "mode": {
+          "$ref": "#/$defs/VocabularyMode",
+          "default": "merge"
+        },
+        "overflow": {
+          "$ref": "#/$defs/VocabularyOverflow",
+          "default": "error"
+        },
+        "remove": {
+          "type": "array",
+          "default": [],
+          "items": {
+            "type": "string"
+          }
+        },
+        "use_packs": {
+          "type": "array",
+          "default": [],
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "VocabularyMode": {
+      "type": "string",
+      "enum": [
+        "merge",
+        "replace",
+        "clear"
+      ]
+    },
+    "VocabularyOverflow": {
+      "type": "string",
+      "enum": [
+        "error",
+        "truncate_lowest_priority"
+      ]
+    },
+    "VocabularyPackDefinition": {
+      "type": "object",
+      "properties": {
+        "terms": {
+          "type": "array",
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/TermDefinition"
+          }
+        }
+      },
+      "additionalProperties": false
+    }
+  }
+}

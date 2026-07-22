@@ -1,0 +1,38 @@
+[package]
+name = "callphase-fuzz"
+version = "0.0.0"
+publish = false
+edition = "2024"
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+callphase-config = { version = "0.1.0", path = "../crates/callphase-config" }
+callphase-core = { version = "0.1.0", path = "../crates/callphase-core" }
+callphase-deepgram = { version = "0.1.0", path = "../crates/callphase-deepgram" }
+callphase-runtime = { version = "0.1.0", path = "../crates/callphase-runtime" }
+libfuzzer-sys = "0.4"
+
+[[bin]]
+name = "parse_policy"
+path = "fuzz_targets/parse_policy.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "provider_events"
+path = "fuzz_targets/provider_events.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "runtime_events"
+path = "fuzz_targets/runtime_events.rs"
+test = false
+doc = false
+bench = false
+
+[workspace]

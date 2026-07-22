@@ -1,0 +1,27 @@
+[package]
+name = "callphase-runtime"
+description = "Synchronous desired-state runtime for CallPhase sessions"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+callphase-core.workspace = true
+callphase-deepgram.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+criterion = "0.7.0"
+dhat = "0.3.3"
+proptest = "1.9.0"
+serde_json.workspace = true
+
+[[bench]]
+name = "runtime"
+harness = false
+
+[[bench]]
+name = "allocations"
+harness = false

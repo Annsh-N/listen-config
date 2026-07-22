@@ -1,0 +1,22 @@
+schema_version: callphase/v1
+allow_experimental_profiles: true
+session:
+  provider: voice_agent
+  model: flux-general-en
+  baseline:
+    profile: deepgram/high-reliability
+    vocabulary:
+      use_packs: [authentication]
+    languages:
+      mode: english
+vocabulary_packs:
+  authentication:
+    terms:
+      - account number
+      - value: verification code
+        priority: 90
+phases:
+  collect_otp:
+    profile: callphase/structured-sequence
+    vocabulary:
+      add: [security code]

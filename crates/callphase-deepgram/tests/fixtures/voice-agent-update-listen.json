@@ -1,0 +1,15 @@
+{
+  "type": "UpdateListen",
+  "listen": {
+    "provider": {
+      "type": "deepgram",
+      "version": "v2",
+      "model": "flux-general-multi",
+      "eot_threshold": 0.8,
+      "eager_eot_threshold": 0.5,
+      "eot_timeout_ms": 3000,
+      "keyterms": ["Deepgram", "speech-to-text"],
+      "language_hints": ["en", "es"]
+    }
+  }
+}

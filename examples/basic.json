@@ -1,0 +1,33 @@
+{
+  "schema_version": "callphase/v1",
+  "allow_experimental_profiles": false,
+  "session": {
+    "provider": "raw_flux_v2",
+    "model": "flux-general-multi",
+    "baseline": {
+      "profile": "deepgram/default",
+      "vocabulary": { "use_packs": ["company"] },
+      "languages": { "mode": "expected", "hints": ["en", "es"] }
+    }
+  },
+  "vocabulary_packs": {
+    "company": {
+      "terms": [
+        "Acme",
+        { "value": "Acme Premium", "priority": 80 }
+      ]
+    }
+  },
+  "phases": {
+    "collect_account": {
+      "profile": "deepgram/high-reliability",
+      "vocabulary": {
+        "add": [
+          "account number",
+          { "value": "verification code", "priority": 90 }
+        ]
+      },
+      "languages": { "mode": "inherit" }
+    }
+  }
+}
