@@ -174,6 +174,33 @@ pub struct SelectionSnapshot {
     pub deferred_groups: usize,
 }
 
+/// Immutable identity of the selection that produced a provider update.
+///
+/// The fingerprint deliberately excludes provider acknowledgement state. It changes when the
+/// winning activation, manual override, runtime context, or language lock changes.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SelectionFingerprint {
+    pub(crate) manual_override: Option<CompiledTarget>,
+    pub(crate) base_target: CompiledTarget,
+    pub(crate) group: Option<GroupHandle>,
+    pub(crate) winning_rule: Option<RuleHandle>,
+    pub(crate) activation_generation: Option<u64>,
+    pub(crate) language_lock: Option<String>,
+    pub(crate) context_generations: Vec<(ContextSlotHandle, u64)>,
+}
+
+impl SelectionFingerprint {
+    /// Returns the automatic rule group that owns the selection, if any.
+    pub fn group(&self) -> Option<GroupHandle> {
+        self.group
+    }
+
+    /// Returns whether this selection came from a manual override.
+    pub fn is_manual(&self) -> bool {
+        self.manual_override.is_some()
+    }
+}
+
 #[derive(Debug, Error)]
 pub enum TriggerError {
     #[error("event handle {0:?} is not present in the trigger plan")]
@@ -196,6 +223,8 @@ pub enum TriggerError {
     ContextSlotLimit { maximum: u8 },
     #[error("runtime context generation exhausted")]
     ContextGenerationExhausted,
+    #[error("runtime context preview is stale")]
+    ContextPreviewStale,
     #[error("combined keyterms exceed Deepgram's 100-term limit")]
     KeytermLimit,
     #[error("trigger duration overflowed Instant")]

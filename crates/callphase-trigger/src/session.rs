@@ -8,7 +8,8 @@ use callphase_core::{
     TranscriptSpeaker, VocabularyOverflow,
 };
 use callphase_deepgram::{
-    ConversationRole, ProviderControlEvent, ProviderSignalEvent, RawFluxTurnEvent,
+    ConversationRole, ProviderControlEvent, ProviderSignalEvent, ProviderSignalEventRef,
+    RawFluxTurnEvent,
 };
 use callphase_runtime::{
     ConnectionEpoch, ContextGeneration, EventOutcome, GeneratedTarget, GeneratedTargetExplanation,
@@ -48,10 +49,27 @@ enum ActivationExpiration {
     Deadline { at: Instant, duration: Duration },
 }
 
-#[derive(Default)]
+#[derive(Clone, Default)]
 struct ContextState {
     generation: u64,
     terms: Vec<RuntimeTerm>,
+}
+
+/// A validated context replacement that has not yet mutated the session.
+pub struct ContextUpdatePreview {
+    slot: ContextSlotHandle,
+    expected_generation: u64,
+    replacement: ContextState,
+    composition: Composition,
+    canonical: callphase_core::CanonicalListenConfig,
+    selection: crate::SelectionFingerprint,
+}
+
+impl ContextUpdatePreview {
+    /// Returns the complete canonical configuration that would result from committing the update.
+    pub fn canonical_config(&self) -> &callphase_core::CanonicalListenConfig {
+        &self.canonical
+    }
 }
 
 pub struct AutomationSession {
@@ -360,6 +378,77 @@ impl AutomationSession {
         }
     }
 
+    pub fn process_provider_signal_ref(
+        &mut self,
+        epoch: ConnectionEpoch,
+        sequence: InputSequence,
+        now: Instant,
+        signal: &ProviderSignalEventRef<'_>,
+    ) -> Result<DecisionOutcome, TriggerError> {
+        if epoch != self.runtime.connection_epoch() {
+            return Ok(self.ignored_outcome(DecisionStatus::IgnoredStaleEpoch));
+        }
+        match signal {
+            ProviderSignalEventRef::RawFluxTurn(turn) => match turn.event {
+                RawFluxTurnEvent::StartOfTurn => {
+                    self.process(sequence, now, TriggerInput::Turn(TurnSignal::UserStarted))
+                }
+                RawFluxTurnEvent::EndOfTurn => self.process_batch(
+                    sequence,
+                    now,
+                    &[
+                        TriggerInput::Transcript(CommittedTranscript {
+                            speaker: TranscriptSpeaker::User,
+                            text: turn.transcript,
+                        }),
+                        TriggerInput::Language(LanguageObservation {
+                            languages: &turn.languages,
+                        }),
+                        TriggerInput::Turn(TurnSignal::UserEnded),
+                    ],
+                ),
+                RawFluxTurnEvent::Update
+                | RawFluxTurnEvent::EagerEndOfTurn
+                | RawFluxTurnEvent::TurnResumed => Ok(self.no_input_outcome()),
+            },
+            ProviderSignalEventRef::VoiceAgentConversation(conversation) => {
+                let speaker = match conversation.role {
+                    ConversationRole::User => TranscriptSpeaker::User,
+                    ConversationRole::Assistant => TranscriptSpeaker::Assistant,
+                };
+                if speaker == TranscriptSpeaker::User {
+                    self.process_batch(
+                        sequence,
+                        now,
+                        &[
+                            TriggerInput::Transcript(CommittedTranscript {
+                                speaker,
+                                text: conversation.content,
+                            }),
+                            TriggerInput::Language(LanguageObservation {
+                                languages: &conversation.languages,
+                            }),
+                            TriggerInput::Turn(TurnSignal::UserEnded),
+                        ],
+                    )
+                } else {
+                    self.process(
+                        sequence,
+                        now,
+                        TriggerInput::Transcript(CommittedTranscript {
+                            speaker,
+                            text: conversation.content,
+                        }),
+                    )
+                }
+            }
+            ProviderSignalEventRef::VoiceAgentUserStartedSpeaking => {
+                self.process(sequence, now, TriggerInput::Turn(TurnSignal::UserStarted))
+            }
+            _ => Ok(self.no_input_outcome()),
+        }
+    }
+
     pub fn set_manual_phase(&mut self, id: &str) -> Result<DecisionOutcome, TriggerError> {
         let handle = self
             .plan
@@ -452,6 +541,16 @@ impl AutomationSession {
         slot: ContextSlotHandle,
         terms: &[RuntimeTerm],
     ) -> Result<ContextUpdateOutcome, TriggerError> {
+        let preview = self.preview_context(slot, terms)?;
+        self.commit_context(preview)
+    }
+
+    /// Validates and composes a complete context update without changing selector or runtime state.
+    pub fn preview_context(
+        &self,
+        slot: ContextSlotHandle,
+        terms: &[RuntimeTerm],
+    ) -> Result<ContextUpdatePreview, TriggerError> {
         let definition = self
             .plan
             .policy
@@ -490,28 +589,52 @@ impl AutomationSession {
                 })
                 .collect(),
         };
-        let old = std::mem::replace(&mut self.context[slot.0 as usize], replacement);
-        let compose = match self.compose_selected() {
-            Ok(compose) => compose,
-            Err(error) => {
-                self.context[slot.0 as usize] = old;
-                return Err(error);
-            }
+        let composition = self.compose_selected_with_context(Some((slot, &replacement)))?;
+        let canonical = match &composition.target {
+            ComposedTarget::Static(target) => self.runtime.config_for_target(*target)?.clone(),
+            ComposedTarget::Generated(target) => target.config.clone(),
         };
-        let runtime_outcome = match self.request_composed(compose.target) {
+        Ok(ContextUpdatePreview {
+            slot,
+            expected_generation: self.context[slot.0 as usize].generation,
+            replacement,
+            composition,
+            canonical,
+            selection: self.selection_fingerprint(),
+        })
+    }
+
+    /// Atomically commits a context preview created from the current session state.
+    pub fn commit_context(
+        &mut self,
+        preview: ContextUpdatePreview,
+    ) -> Result<ContextUpdateOutcome, TriggerError> {
+        if self.context[preview.slot.0 as usize].generation != preview.expected_generation
+            || !self.selection_matches(&preview.selection)
+        {
+            return Err(TriggerError::ContextPreviewStale);
+        }
+        let ContextUpdatePreview {
+            slot,
+            replacement,
+            composition,
+            ..
+        } = preview;
+        let generation = replacement.generation;
+        let old = std::mem::replace(&mut self.context[slot.0 as usize], replacement);
+        let runtime_outcome = match self.request_composed(composition.target) {
             Ok(outcome) => outcome,
             Err(error) => {
                 self.context[slot.0 as usize] = old;
                 return Err(error);
             }
         };
-        let generation = next_generation;
         Ok(ContextUpdateOutcome {
             slot,
             generation,
-            excluded_terms: compose.excluded_terms,
-            estimated_tokens: compose.estimated_tokens,
-            token_limit_warning: compose.estimated_tokens > KEYTERM_TOKEN_LIMIT,
+            excluded_terms: composition.excluded_terms,
+            estimated_tokens: composition.estimated_tokens,
+            token_limit_warning: composition.estimated_tokens > KEYTERM_TOKEN_LIMIT,
             runtime_outcome,
         })
     }
@@ -628,8 +751,90 @@ impl AutomationSession {
         &self.last_explanation
     }
 
+    /// Returns whether a manual selection currently overrides automatic candidates.
+    pub fn has_manual_override(&self) -> bool {
+        self.manual_override.is_some()
+    }
+
+    /// Captures the workflow identity that produced the currently selected configuration.
+    pub fn selection_fingerprint(&self) -> crate::SelectionFingerprint {
+        let group = self.last_explanation.group;
+        crate::SelectionFingerprint {
+            manual_override: self.manual_override,
+            base_target: self.selected_base,
+            group,
+            winning_rule: self.last_explanation.winning_rule,
+            activation_generation: group
+                .and_then(|group| self.active[group.0 as usize].as_ref())
+                .map(|activation| activation.generation),
+            language_lock: self.language_lock.clone(),
+            context_generations: self
+                .base_context_slots(self.selected_base)
+                .iter()
+                .map(|slot| (*slot, self.context[slot.0 as usize].generation))
+                .collect(),
+        }
+    }
+
+    /// Compares a captured selection fingerprint without allocating.
+    pub fn selection_matches(&self, fingerprint: &crate::SelectionFingerprint) -> bool {
+        if self.manual_override != fingerprint.manual_override
+            || self.selected_base != fingerprint.base_target
+            || self.last_explanation.group != fingerprint.group
+            || self.last_explanation.winning_rule != fingerprint.winning_rule
+            || self.language_lock != fingerprint.language_lock
+        {
+            return false;
+        }
+        let activation_generation = fingerprint
+            .group
+            .and_then(|group| self.active[group.0 as usize].as_ref())
+            .map(|activation| activation.generation);
+        if activation_generation != fingerprint.activation_generation {
+            return false;
+        }
+        let slots = self.base_context_slots(self.selected_base);
+        slots.len() == fingerprint.context_generations.len()
+            && slots.iter().zip(&fingerprint.context_generations).all(
+                |(slot, (expected_slot, generation))| {
+                    slot == expected_slot && self.context[slot.0 as usize].generation == *generation
+                },
+            )
+    }
+
     pub fn next_action(&mut self, now: Instant) -> Result<Option<SessionAction>, RuntimeError> {
         self.runtime.next_action(now)
+    }
+
+    pub fn submit_next(
+        &mut self,
+        now: Instant,
+        submit: impl FnOnce(
+            callphase_runtime::PreparedSessionAction<'_>,
+        ) -> callphase_runtime::SubmissionDisposition,
+    ) -> Result<callphase_runtime::SubmissionOutcome, RuntimeError> {
+        self.runtime.submit_next(now, submit)
+    }
+
+    pub fn activate_pending_acknowledgement(
+        &mut self,
+        transition_id: TransitionId,
+        now: Instant,
+    ) -> Result<Instant, RuntimeError> {
+        self.runtime
+            .activate_pending_acknowledgement(transition_id, now)
+    }
+
+    pub fn restore_runtime_applied(&mut self) -> Option<RequestOutcome> {
+        self.runtime.restore_applied()
+    }
+
+    pub fn request_runtime_baseline(&mut self) -> Result<RequestOutcome, RuntimeError> {
+        self.runtime.request_baseline()
+    }
+
+    pub fn reconcile_current_selection(&mut self) -> Result<Option<RequestOutcome>, TriggerError> {
+        self.reconcile_selected()
     }
 
     pub fn handle_provider_event(
@@ -1089,6 +1294,13 @@ impl AutomationSession {
     }
 
     fn compose_selected(&self) -> Result<Composition, TriggerError> {
+        self.compose_selected_with_context(None)
+    }
+
+    fn compose_selected_with_context(
+        &self,
+        replacement: Option<(ContextSlotHandle, &ContextState)>,
+    ) -> Result<Composition, TriggerError> {
         let base = listen_target(self.selected_base);
         let mut config = self.base_config(self.selected_base).clone();
         let static_terms = self.base_keyterms(self.selected_base);
@@ -1100,7 +1312,9 @@ impl AutomationSession {
         let mut generations = Vec::new();
         let mut has_runtime_terms = false;
         for slot in slots {
-            let state = &self.context[slot.0 as usize];
+            let state = replacement
+                .filter(|(replacement_slot, _)| replacement_slot == slot)
+                .map_or(&self.context[slot.0 as usize], |(_, state)| state);
             generations.push(ContextGeneration {
                 slot: *slot,
                 generation: state.generation,

@@ -1,7 +1,10 @@
 use std::time::{Duration, Instant};
 
 use callphase_core::{CanonicalListenConfig, ContextSlotHandle, PhaseHandle};
-use callphase_deepgram::{AdapterError, ControlArtifact, InitialListenArtifact};
+use callphase_deepgram::{
+    AdapterError, ControlArtifact, ControlArtifactRef, InitialListenArtifact,
+    InitialListenArtifactRef,
+};
 use thiserror::Error;
 
 pub const DEFAULT_ACKNOWLEDGEMENT_TIMEOUT: Duration = Duration::from_secs(5);
@@ -10,7 +13,20 @@ pub const UPDATE_LISTEN_UNSUPPORTED_FIELDS_CHANGED: &str =
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct RuntimeOptions {
-    pub acknowledgement_timeout: Duration,
+    pub(crate) acknowledgement_timeout: Duration,
+}
+
+impl RuntimeOptions {
+    /// Sets the provider acknowledgement timeout.
+    pub fn with_acknowledgement_timeout(mut self, value: Duration) -> Self {
+        self.acknowledgement_timeout = value;
+        self
+    }
+
+    /// Returns the configured provider acknowledgement timeout.
+    pub fn acknowledgement_timeout(&self) -> Duration {
+        self.acknowledgement_timeout
+    }
 }
 
 impl Default for RuntimeOptions {
@@ -62,10 +78,26 @@ pub enum Startup {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub struct TransitionId(pub u64);
+/// Opaque identifier for one provider control operation.
+pub struct TransitionId(pub(crate) u64);
+
+impl TransitionId {
+    /// Returns the stable numeric representation for logs and foreign-function bindings.
+    pub const fn get(self) -> u64 {
+        self.0
+    }
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub struct ConnectionEpoch(pub u64);
+/// Opaque generation identifying one Deepgram connection.
+pub struct ConnectionEpoch(pub(crate) u64);
+
+impl ConnectionEpoch {
+    /// Returns the stable numeric representation for logs and foreign-function bindings.
+    pub const fn get(self) -> u64 {
+        self.0
+    }
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum OperationKind {
@@ -97,6 +129,42 @@ pub struct SessionAction {
     pub artifact: SessionArtifact,
 }
 
+#[derive(Debug)]
+pub enum PreparedSessionArtifact<'a> {
+    Initial(InitialListenArtifactRef<'a>),
+    Control(ControlArtifactRef<'a>),
+}
+
+#[derive(Debug)]
+pub struct PreparedSessionAction<'a> {
+    pub transition_id: TransitionId,
+    pub connection_epoch: ConnectionEpoch,
+    pub target: ListenTarget,
+    pub artifact: PreparedSessionArtifact<'a>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SubmissionDisposition {
+    Accepted,
+    NotAccepted,
+    PossiblySent,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SubmissionOutcome {
+    NoAction,
+    Accepted {
+        transition_id: TransitionId,
+        target: ListenTarget,
+        deadline: Instant,
+    },
+    NotAccepted {
+        transition_id: TransitionId,
+        target: ListenTarget,
+    },
+    ReconnectRequired,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum EchoField {
     EotThreshold,
@@ -110,6 +178,7 @@ pub enum EchoField {
 pub enum TransportFailureKind {
     Disconnected,
     WriteFailed,
+    BackpressureTimeout,
     ProtocolError,
 }
 
@@ -152,6 +221,10 @@ pub enum ReconnectReason {
     ProviderFatal {
         code: Option<String>,
         description: Option<String>,
+    },
+    AmbiguousSubmission {
+        transition_id: TransitionId,
+        target: ListenTarget,
     },
 }
 
@@ -265,6 +338,8 @@ pub enum RuntimeError {
     ConnectionEpochExhausted,
     #[error("acknowledgement deadline overflowed Instant")]
     DeadlineOverflow,
+    #[error("transition {0:?} is not the pending operation")]
+    PendingTransitionMismatch(TransitionId),
     #[error(transparent)]
     Adapter(#[from] AdapterError),
 }

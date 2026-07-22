@@ -1,0 +1,143 @@
+name: qualification
+
+on:
+  pull_request:
+  schedule:
+    - cron: "17 7 * * *"
+    - cron: "43 6 * * 0"
+  workflow_dispatch:
+
+jobs:
+  pressure:
+    if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.97.1
+      - name: 10,000-session pressure test
+        run: cargo test --locked -p callphase-driver --test pressure --release -- --ignored
+        env:
+          CALLPHASE_STRESS_SESSIONS: "10000"
+          CALLPHASE_STRESS_SECONDS: "60"
+      - name: Allocation and memory gates
+        run: |
+          cargo bench --locked -p callphase-driver --bench allocations
+          cargo bench --locked -p callphase-driver --bench memory
+
+  instruction-regression:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.97.1
+      - name: Install Callgrind
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y valgrind
+      - name: Measure base instructions
+        run: |
+          if cargo build --locked -p callphase-driver --release --example instruction_probe; then
+            valgrind --tool=callgrind --callgrind-out-file=/tmp/base.callgrind \
+              target/release/examples/instruction_probe
+          else
+            echo "Base revision has no instruction probe; this run seeds the gate"
+          fi
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+      - name: Measure proposed instructions
+        run: |
+          cargo build --locked -p callphase-driver --release --example instruction_probe
+          valgrind --tool=callgrind --callgrind-out-file=/tmp/current.callgrind \
+            target/release/examples/instruction_probe
+      - name: Enforce five-percent instruction regression limit
+        run: |
+          if [[ -f /tmp/base.callgrind ]]; then
+            scripts/check-callgrind-regression.sh /tmp/current.callgrind /tmp/base.callgrind
+          else
+            echo "Instruction probe compiled; comparison begins after this revision lands"
+          fi
+
+  nightly-fuzz:
+    if: github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.97.1
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-fuzz
+      - run: cargo fuzz run provider_events -- -max_total_time=3600
+      - run: cargo fuzz run driver_events -- -max_total_time=3600
+
+  weekly-soak:
+    if: github.event.schedule == '43 6 * * 0'
+    runs-on: [self-hosted, linux, callphase-reference]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.97.1
+      - name: 24-hour 10,000-session soak
+        run: cargo test --locked -p callphase-driver --test pressure --release -- --ignored
+        env:
+          CALLPHASE_STRESS_SESSIONS: "10000"
+          CALLPHASE_STRESS_SECONDS: "86400"
+
+  reference-performance:
+    if: github.event.schedule == '17 7 * * *' || github.event_name == 'workflow_dispatch'
+    runs-on: [self-hosted, linux, callphase-reference]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.97.1
+      - name: Enforce reference latency targets
+        run: cargo test --locked -p callphase-driver --test pressure --release -- --ignored
+        env:
+          CALLPHASE_STRESS_SESSIONS: "10000"
+          CALLPHASE_STRESS_SECONDS: "60"
+          CALLPHASE_ENFORCE_SLOS: "1"
+      - name: Enforce five-percent instruction regression limit
+        run: |
+          cargo build --locked -p callphase-driver --release --example instruction_probe
+          valgrind --tool=callgrind --callgrind-out-file=/tmp/current.callgrind \
+            target/release/examples/instruction_probe
+          scripts/check-callgrind-regression.sh \
+            /tmp/current.callgrind "$RUNNER_TOOL_CACHE/callphase/instructions.callgrind"
+
+  live-canary:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    env:
+      DEEPGRAM_API_KEY: ${{ secrets.DEEPGRAM_API_KEY }}
+      DEEPGRAM_VOICE_SETTINGS_JSON: ${{ secrets.DEEPGRAM_VOICE_SETTINGS_JSON }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.97.1
+      - name: Raw Flux protocol canary
+        if: env.DEEPGRAM_API_KEY != ''
+        run: |
+          for attempt in 1 2 3; do
+            cargo run --locked -p callphase-driver --example deepgram_canary -- raw_flux && exit 0
+            sleep 30
+          done
+          exit 1
+      - name: Voice Agent protocol canary
+        if: env.DEEPGRAM_API_KEY != '' && env.DEEPGRAM_VOICE_SETTINGS_JSON != ''
+        run: |
+          for attempt in 1 2 3; do
+            cargo run --locked -p callphase-driver --example deepgram_canary -- voice_agent && exit 0
+            sleep 30
+          done
+          exit 1

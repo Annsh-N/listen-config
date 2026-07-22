@@ -16,6 +16,7 @@ CallPhase provides a pure policy compiler and a synchronous session runtime for:
 - acknowledgement, rejection, timeout, and reconnect handling;
 - automatic selection from workflow events and committed transcripts;
 - bounded runtime vocabulary and multilingual detect-then-lock.
+- transport-neutral handshake ordering, control barriers, and audio permits.
 
 It performs no network I/O and has no asynchronous runtime. Applications retain control of
 message delivery, timers, and reconnection.
@@ -27,6 +28,7 @@ message delivery, timers, and reconnection.
 - `callphase-deepgram`: typed raw Flux and Voice Agent artifacts.
 - `callphase-runtime`: per-connection desired, pending, and applied state reconciliation.
 - `callphase-trigger`: deterministic automatic phase selection and runtime context.
+- `callphase-driver`: bounded real-time transport coordination and performance qualification.
 
 ## Example
 
@@ -83,6 +85,8 @@ See [Policy Reference](docs/POLICY.md) and [Architecture](docs/ARCHITECTURE.md).
 The [Runtime Reference](docs/RUNTIME.md) defines lifecycle and transport integration behavior.
 The [Automation Reference](docs/AUTOMATION.md) defines trigger timing, precedence, and customer
 event mappings.
+The [Driver Reference](docs/DRIVER.md) defines handshake gates, backpressure, limits, and the
+performance contract.
 
 ## Development
 
@@ -97,6 +101,8 @@ cargo bench -p callphase-runtime --bench runtime
 cargo bench -p callphase-runtime --bench allocations
 cargo bench -p callphase-trigger --bench trigger
 cargo bench -p callphase-trigger --bench allocations
+cargo bench -p callphase-driver --bench driver
+cargo bench -p callphase-driver --bench allocations
 cargo run -p callphase-config --bin generate-schema -- schemas/callphase-policy-v1.schema.json
 ```
 

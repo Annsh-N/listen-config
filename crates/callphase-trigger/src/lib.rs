@@ -6,5 +6,5 @@ mod session;
 mod types;
 
 pub use plan::{TriggerPlan, TriggerPlanError};
-pub use session::AutomationSession;
+pub use session::{AutomationSession, ContextUpdatePreview};
 pub use types::*;

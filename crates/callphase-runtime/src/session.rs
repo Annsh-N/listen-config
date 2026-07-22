@@ -6,16 +6,18 @@ use callphase_core::{
 };
 use callphase_deepgram::{
     ProviderControlEvent, ProviderFatalError, RawFluxConfigureFailure, RawFluxConfigureSuccess,
-    VoiceAgentWarning, compile_initial_for, compile_transition,
+    VoiceAgentWarning, compile_initial_for, compile_initial_ref, compile_transition,
+    compile_transition_ref,
 };
 use language_tags::LanguageTag;
 use unicode_normalization::UnicodeNormalization;
 
 use crate::{
     ConnectionEpoch, EchoField, EventOutcome, GeneratedTarget, GeneratedTargetHandle, ListenTarget,
-    OperationKind, PendingOperation, ReconnectReason, RequestOutcome, RuntimeError, RuntimeOptions,
-    SessionAction, SessionArtifact, SessionSnapshot, SessionState, SessionStatus, Startup,
-    TimeoutOutcome, TransitionId, TransportFailure, TransportOutcome,
+    OperationKind, PendingOperation, PreparedSessionAction, PreparedSessionArtifact,
+    ReconnectReason, RequestOutcome, RuntimeError, RuntimeOptions, SessionAction, SessionArtifact,
+    SessionSnapshot, SessionState, SessionStatus, Startup, SubmissionDisposition,
+    SubmissionOutcome, TimeoutOutcome, TransitionId, TransportFailure, TransportOutcome,
     UPDATE_LISTEN_UNSUPPORTED_FIELDS_CHANGED,
 };
 
@@ -137,6 +139,26 @@ impl RuntimeSession {
         }
         self.collect_generated();
         Ok(RequestOutcome::Accepted { target, superseded })
+    }
+
+    /// Restores the last acknowledged target after a higher layer suppresses the desired target.
+    pub fn restore_applied(&mut self) -> Option<RequestOutcome> {
+        let SessionState::Ready {
+            applied: Some(applied),
+        } = self.state
+        else {
+            return None;
+        };
+        if self.desired == applied {
+            return None;
+        }
+        let superseded = self.desired;
+        self.desired = applied;
+        self.collect_generated();
+        Some(RequestOutcome::Accepted {
+            target: applied,
+            superseded,
+        })
     }
 
     pub fn request_generated(
@@ -289,6 +311,107 @@ impl RuntimeSession {
         }))
     }
 
+    /// Submits the next action without cloning canonical keyterm or language arrays.
+    ///
+    /// The callback must consume the borrowed artifact before returning. `Accepted` means the
+    /// transport owns everything needed to write it; `NotAccepted` guarantees no bytes were
+    /// accepted; `PossiblySent` means provider state is ambiguous and forces reconnect.
+    pub fn submit_next(
+        &mut self,
+        now: Instant,
+        submit: impl FnOnce(PreparedSessionAction<'_>) -> SubmissionDisposition,
+    ) -> Result<SubmissionOutcome, RuntimeError> {
+        let applied = match &self.state {
+            SessionState::Ready { applied } => *applied,
+            SessionState::AwaitingAcknowledgement { .. } => {
+                return Ok(SubmissionOutcome::NoAction);
+            }
+            SessionState::NeedsReconnect { .. } => {
+                return Err(RuntimeError::ReconnectRequired);
+            }
+        };
+
+        if let Some(current) = applied
+            && self.config_for(current) == self.config_for(self.desired)
+        {
+            self.state = SessionState::Ready {
+                applied: Some(self.desired),
+            };
+            self.collect_generated();
+            return Ok(SubmissionOutcome::NoAction);
+        }
+
+        let transition_id = TransitionId(self.next_transition_id);
+        let next_transition_id = self
+            .next_transition_id
+            .checked_add(1)
+            .ok_or(RuntimeError::TransitionIdExhausted)?;
+        let deadline = now
+            .checked_add(self.options.acknowledgement_timeout)
+            .ok_or(RuntimeError::DeadlineOverflow)?;
+        let target = self.desired;
+        let artifact = match applied {
+            None => PreparedSessionArtifact::Initial(compile_initial_ref(
+                &self.policy,
+                self.config_for(target),
+            )?),
+            Some(current) => {
+                let Some(artifact) = compile_transition_ref(
+                    &self.policy,
+                    self.config_for(current),
+                    self.config_for(target),
+                )?
+                else {
+                    return Ok(SubmissionOutcome::NoAction);
+                };
+                PreparedSessionArtifact::Control(artifact)
+            }
+        };
+        let disposition = submit(PreparedSessionAction {
+            transition_id,
+            connection_epoch: self.connection_epoch,
+            target,
+            artifact,
+        });
+        self.next_transition_id = next_transition_id;
+
+        match disposition {
+            SubmissionDisposition::NotAccepted => Ok(SubmissionOutcome::NotAccepted {
+                transition_id,
+                target,
+            }),
+            SubmissionDisposition::PossiblySent => {
+                self.state = SessionState::NeedsReconnect {
+                    reason: ReconnectReason::AmbiguousSubmission {
+                        transition_id,
+                        target,
+                    },
+                };
+                self.collect_generated();
+                Ok(SubmissionOutcome::ReconnectRequired)
+            }
+            SubmissionDisposition::Accepted => {
+                let pending = PendingOperation {
+                    transition_id,
+                    connection_epoch: self.connection_epoch,
+                    kind: if applied.is_some() {
+                        OperationKind::Transition
+                    } else {
+                        OperationKind::Initial
+                    },
+                    target,
+                    deadline,
+                };
+                self.state = SessionState::AwaitingAcknowledgement { applied, pending };
+                Ok(SubmissionOutcome::Accepted {
+                    transition_id,
+                    target,
+                    deadline,
+                })
+            }
+        }
+    }
+
     pub fn cancel_unsent(&mut self, transition_id: TransitionId) -> bool {
         let SessionState::AwaitingAcknowledgement { applied, pending } = self.state else {
             return false;
@@ -373,6 +496,7 @@ impl RuntimeSession {
                     EventOutcome::IgnoredUnexpected
                 }
             }
+            ProviderControlEvent::VoiceAgentWelcome => EventOutcome::IgnoredUnexpected,
             ProviderControlEvent::VoiceAgentListenUpdated => {
                 if self.policy.provider == ProviderKind::VoiceAgent {
                     self.acknowledge_simple(OperationKind::Transition)
@@ -451,6 +575,29 @@ impl RuntimeSession {
             }
             SessionState::Ready { .. } | SessionState::NeedsReconnect { .. } => None,
         }
+    }
+
+    /// Starts a fresh acknowledgement window for a prepared initial connection.
+    ///
+    /// Raw Flux query parameters are frozen before the WebSocket handshake begins. The driver
+    /// calls this only after the transport opens so DNS, TLS, and upgrade time do not consume the
+    /// provider acknowledgement budget.
+    pub fn activate_pending_acknowledgement(
+        &mut self,
+        transition_id: TransitionId,
+        now: Instant,
+    ) -> Result<Instant, RuntimeError> {
+        let SessionState::AwaitingAcknowledgement { pending, .. } = &mut self.state else {
+            return Err(RuntimeError::PendingTransitionMismatch(transition_id));
+        };
+        if pending.transition_id != transition_id || pending.kind != OperationKind::Initial {
+            return Err(RuntimeError::PendingTransitionMismatch(transition_id));
+        }
+        let deadline = now
+            .checked_add(self.options.acknowledgement_timeout)
+            .ok_or(RuntimeError::DeadlineOverflow)?;
+        pending.deadline = deadline;
+        Ok(deadline)
     }
 
     pub fn snapshot(&self) -> SessionSnapshot {

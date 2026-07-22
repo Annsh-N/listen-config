@@ -53,12 +53,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "callphase-driver"
+version = "0.1.0"
+dependencies = [
+ "callphase-core",
+ "callphase-deepgram",
+ "callphase-runtime",
+ "callphase-trigger",
+ "serde_json",
+ "thiserror",
+]
+
+[[package]]
 name = "callphase-fuzz"
 version = "0.0.0"
 dependencies = [
  "callphase-config",
  "callphase-core",
  "callphase-deepgram",
+ "callphase-driver",
  "callphase-runtime",
  "callphase-trigger",
  "libfuzzer-sys",

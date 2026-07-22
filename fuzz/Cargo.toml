@@ -11,6 +11,7 @@ cargo-fuzz = true
 callphase-config = { version = "0.1.0", path = "../crates/callphase-config" }
 callphase-core = { version = "0.1.0", path = "../crates/callphase-core" }
 callphase-deepgram = { version = "0.1.0", path = "../crates/callphase-deepgram" }
+callphase-driver = { version = "0.1.0", path = "../crates/callphase-driver" }
 callphase-runtime = { version = "0.1.0", path = "../crates/callphase-runtime" }
 callphase-trigger = { version = "0.1.0", path = "../crates/callphase-trigger" }
 libfuzzer-sys = "0.4"
@@ -39,6 +40,13 @@ bench = false
 [[bin]]
 name = "trigger_events"
 path = "fuzz_targets/trigger_events.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "driver_events"
+path = "fuzz_targets/driver_events.rs"
 test = false
 doc = false
 bench = false

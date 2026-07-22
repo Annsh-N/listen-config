@@ -40,7 +40,10 @@ YAML / JSON / Rust builders
       Deepgram adapter
             |
             v
- initial data / control message
+    real-time driver
+            |
+            v
+ host transport / audio gate
 ```
 
 Configuration parsing, policy resolution, and provider serialization are separate
@@ -55,6 +58,11 @@ The trigger crate compiles shared matcher indexes and owns per-session automatic
 runtime vocabulary, and language-lock state. It feeds desired targets into the runtime; provider
 acknowledgement and reconnect semantics remain unchanged. Generated targets use a fixed four-slot
 session arena, so repeated context changes do not create an unbounded history.
+
+The driver composes these synchronous components at the transport boundary. It parses provider
+text frames into borrowed views, assigns trigger sequences, submits control only when the host sink
+is ready, and permits audio only after required control has entered that same ordered transport.
+It retains no audio and has no network or async-runtime dependency.
 
 ## Invariants
 
@@ -76,6 +84,9 @@ session arena, so repeated context changes do not create an unbounded history.
 12. Provisional speech never changes listening configuration.
 13. Applied and pending generated targets cannot be evicted.
 14. Runtime context replacement either succeeds completely or leaves prior context unchanged.
+15. A provider update becomes pending only after the transport accepts it.
+16. Audio cannot cross an unsent control barrier.
+17. Backpressure and rejected-selection storage are bounded independently of request count.
 
 ## Capability Evolution
 

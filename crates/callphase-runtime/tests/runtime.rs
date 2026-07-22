@@ -12,9 +12,9 @@ use callphase_deepgram::{
     RawFluxThresholdState, VoiceAgentWarning,
 };
 use callphase_runtime::{
-    ConnectionEpoch, EchoField, EventOutcome, GeneratedTarget, GeneratedTargetExplanation,
-    ListenTarget, ReconnectReason, RequestOutcome, RuntimeError, RuntimeOptions, RuntimeSession,
-    SessionArtifact, SessionState, SessionStatus, Startup, TimeoutOutcome, TransitionId,
+    EchoField, EventOutcome, GeneratedTarget, GeneratedTargetExplanation, ListenTarget,
+    ReconnectReason, RequestOutcome, RuntimeError, RuntimeOptions, RuntimeSession, SessionArtifact,
+    SessionState, SessionStatus, Startup, SubmissionDisposition, SubmissionOutcome, TimeoutOutcome,
     TransportFailure, TransportFailureKind, TransportOutcome,
     UPDATE_LISTEN_UNSUPPORTED_FIELDS_CHANGED,
 };
@@ -161,6 +161,51 @@ fn attached_session_starts_ready_without_an_initial_artifact() {
     let mut session = attached(ProviderKind::RawFluxV2);
     assert_eq!(session.next_action(Instant::now()).unwrap(), None);
     assert_eq!(session.snapshot().applied, Some(ListenTarget::Baseline));
+}
+
+#[test]
+fn transactional_submission_changes_state_only_after_transport_acceptance() {
+    let mut session = attached(ProviderKind::RawFluxV2);
+    session.request_phase("a").unwrap();
+    let now = Instant::now();
+
+    let rejected = session
+        .submit_next(now, |_| SubmissionDisposition::NotAccepted)
+        .unwrap();
+    assert!(matches!(rejected, SubmissionOutcome::NotAccepted { .. }));
+    assert_eq!(session.snapshot().status, SessionStatus::Ready);
+    assert!(session.snapshot().pending.is_none());
+
+    let accepted = session
+        .submit_next(now, |action| {
+            assert!(matches!(
+                action.artifact,
+                callphase_runtime::PreparedSessionArtifact::Control(_)
+            ));
+            SubmissionDisposition::Accepted
+        })
+        .unwrap();
+    assert!(matches!(accepted, SubmissionOutcome::Accepted { .. }));
+    assert_eq!(
+        session.snapshot().status,
+        SessionStatus::AwaitingAcknowledgement
+    );
+}
+
+#[test]
+fn ambiguous_transactional_submission_requires_reconnect() {
+    let mut session = attached(ProviderKind::VoiceAgent);
+    session.request_phase("a").unwrap();
+    assert_eq!(
+        session
+            .submit_next(Instant::now(), |_| SubmissionDisposition::PossiblySent)
+            .unwrap(),
+        SubmissionOutcome::ReconnectRequired
+    );
+    assert!(matches!(
+        session.snapshot().reconnect_reason,
+        Some(ReconnectReason::AmbiguousSubmission { .. })
+    ));
 }
 
 #[test]
@@ -406,9 +451,11 @@ fn stale_timers_and_unsent_cancellation_do_not_change_applied_state() {
     let mut session = attached(ProviderKind::VoiceAgent);
     let now = Instant::now();
     session.request_phase("a").unwrap();
+    let first = session.next_action(now).unwrap().unwrap();
+    assert!(session.cancel_unsent(first.transition_id));
     let action = session.next_action(now).unwrap().unwrap();
     assert_eq!(
-        session.handle_timeout(TransitionId(action.transition_id.0 + 1), action.deadline),
+        session.handle_timeout(first.transition_id, action.deadline),
         TimeoutOutcome::IgnoredStale
     );
     assert!(session.cancel_unsent(action.transition_id));
@@ -426,9 +473,7 @@ fn validates_options_phase_names_and_handles() {
     assert!(matches!(
         RuntimeSession::with_options(
             Arc::clone(&policy),
-            RuntimeOptions {
-                acknowledgement_timeout: Duration::ZERO,
-            },
+            RuntimeOptions::default().with_acknowledgement_timeout(Duration::ZERO),
         ),
         Err(RuntimeError::ZeroAcknowledgementTimeout)
     ));
@@ -531,10 +576,16 @@ proptest! {
 fn old_connection_epoch_is_ignored_even_when_event_would_otherwise_acknowledge() {
     let mut session = attached(ProviderKind::VoiceAgent);
     let now = Instant::now();
+    let old_epoch = session.connection_epoch();
+    session.transport_lost(
+        old_epoch,
+        TransportFailure::new(TransportFailureKind::Disconnected),
+    );
+    session.restart_connection().unwrap();
     session.request_phase("a").unwrap();
     let action = session.next_action(now).unwrap().unwrap();
     let outcome = session.handle_provider_event(
-        ConnectionEpoch(action.connection_epoch.0 + 1),
+        old_epoch,
         ProviderControlEvent::VoiceAgentListenUpdated,
         now,
     );

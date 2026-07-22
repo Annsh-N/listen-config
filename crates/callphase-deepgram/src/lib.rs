@@ -26,6 +26,12 @@ pub enum InitialListenArtifact {
     VoiceAgent { listen: VoiceAgentListen },
 }
 
+#[derive(Debug, Clone, Copy)]
+pub enum InitialListenArtifactRef<'a> {
+    RawFluxV2(&'a CanonicalListenConfig),
+    VoiceAgent(VoiceAgentListenRef<'a>),
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct QueryPair {
     pub name: String,
@@ -37,6 +43,54 @@ pub struct QueryPair {
 pub enum ControlArtifact {
     RawFlux(RawFluxConfigure),
     VoiceAgent(VoiceAgentUpdateListen),
+}
+
+#[derive(Debug, Serialize)]
+#[serde(untagged)]
+pub enum ControlArtifactRef<'a> {
+    RawFlux(RawFluxConfigureRef<'a>),
+    VoiceAgent(VoiceAgentUpdateListenRef<'a>),
+}
+
+#[derive(Debug, Serialize)]
+pub struct RawFluxConfigureRef<'a> {
+    #[serde(rename = "type")]
+    pub message_type: RawConfigureType,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub thresholds: Option<ThresholdUpdate>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub keyterms: Option<&'a [String]>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub language_hints: Option<&'a [String]>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct VoiceAgentUpdateListenRef<'a> {
+    #[serde(rename = "type")]
+    pub message_type: VoiceAgentUpdateListenType,
+    pub listen: VoiceAgentUpdateListenBodyRef<'a>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct VoiceAgentUpdateListenBodyRef<'a> {
+    pub provider: VoiceAgentUpdateProviderRef<'a>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct VoiceAgentUpdateProviderRef<'a> {
+    #[serde(rename = "type")]
+    pub provider_type: DeepgramProviderType,
+    pub version: VoiceAgentListenVersion,
+    pub model: Model,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub eot_threshold: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub eager_eot_threshold: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub eot_timeout_ms: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub keyterms: Option<&'a [String]>,
+    pub language_hints: &'a [String],
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -77,6 +131,25 @@ impl ThresholdUpdate {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct VoiceAgentListen {
     pub provider: VoiceAgentListenProvider,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+pub struct VoiceAgentListenRef<'a> {
+    pub provider: VoiceAgentListenProviderRef<'a>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+pub struct VoiceAgentListenProviderRef<'a> {
+    #[serde(rename = "type")]
+    pub provider_type: DeepgramProviderType,
+    pub version: VoiceAgentListenVersion,
+    pub model: Model,
+    pub eot_threshold: f64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub eager_eot_threshold: Option<f64>,
+    pub eot_timeout_ms: u32,
+    pub keyterms: &'a [String],
+    pub language_hints: &'a [String],
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -147,6 +220,14 @@ pub enum AdapterError {
     EagerPresenceTransition,
 }
 
+#[derive(Debug, Error)]
+pub enum WireEncodeError {
+    #[error("provider control frame requires {actual} bytes, exceeding the {maximum}-byte limit")]
+    FrameTooLarge { actual: usize, maximum: usize },
+    #[error("failed to serialize provider control frame: {0}")]
+    Serialize(#[from] serde_json::Error),
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct RawFluxConnected {
     pub request_id: String,
@@ -210,9 +291,60 @@ pub enum ProviderControlEvent {
     RawFluxConfigureFailure(RawFluxConfigureFailure),
     RawFluxFatal(ProviderFatalError),
     VoiceAgentSettingsApplied,
+    VoiceAgentWelcome,
     VoiceAgentListenUpdated,
     VoiceAgentWarning(VoiceAgentWarning),
     VoiceAgentFatal(ProviderFatalError),
+}
+
+/// Borrowed provider control data for latency-sensitive dispatch.
+#[derive(Debug, PartialEq)]
+#[non_exhaustive]
+pub enum ProviderControlEventRef<'a> {
+    RawFluxConnected(RawFluxConnectedRef<'a>),
+    RawFluxConfigureSuccess(RawFluxConfigureSuccessRef<'a>),
+    RawFluxConfigureFailure(RawFluxConfigureFailureRef<'a>),
+    RawFluxFatal(ProviderFatalErrorRef<'a>),
+    VoiceAgentWelcome,
+    VoiceAgentSettingsApplied,
+    VoiceAgentListenUpdated,
+    VoiceAgentWarning(VoiceAgentWarningRef<'a>),
+    VoiceAgentFatal(ProviderFatalErrorRef<'a>),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RawFluxConnectedRef<'a> {
+    pub request_id: &'a str,
+    pub sequence_id: u64,
+}
+
+#[derive(Debug, PartialEq)]
+pub struct RawFluxConfigureSuccessRef<'a> {
+    pub request_id: Option<&'a str>,
+    pub sequence_id: Option<u64>,
+    pub thresholds: RawFluxThresholdState,
+    pub keyterms: Vec<&'a str>,
+    pub language_hints: Vec<&'a str>,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub struct RawFluxConfigureFailureRef<'a> {
+    pub request_id: Option<&'a str>,
+    pub sequence_id: Option<u64>,
+    pub code: Option<&'a str>,
+    pub description: Option<&'a str>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct VoiceAgentWarningRef<'a> {
+    pub code: &'a str,
+    pub description: Option<&'a str>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ProviderFatalErrorRef<'a> {
+    pub code: Option<&'a str>,
+    pub description: Option<&'a str>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -257,10 +389,42 @@ pub enum ProviderSignalEvent {
     VoiceAgentUserStartedSpeaking,
 }
 
+#[derive(Debug, PartialEq)]
+#[non_exhaustive]
+pub enum ProviderSignalEventRef<'a> {
+    RawFluxTurn(RawFluxTurnSignalRef<'a>),
+    VoiceAgentConversation(VoiceAgentConversationSignalRef<'a>),
+    VoiceAgentUserStartedSpeaking,
+}
+
+#[derive(Debug, PartialEq)]
+pub struct RawFluxTurnSignalRef<'a> {
+    pub sequence_id: u64,
+    pub turn_index: u64,
+    pub event: RawFluxTurnEvent,
+    pub transcript: &'a str,
+    pub languages: Vec<&'a str>,
+    pub word_count: usize,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub struct VoiceAgentConversationSignalRef<'a> {
+    pub role: ConversationRole,
+    pub content: &'a str,
+    pub languages: Vec<&'a str>,
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub enum DeepgramInbound {
     Control(ProviderControlEvent),
     Signal(ProviderSignalEvent),
+    Other,
+}
+
+#[derive(Debug, PartialEq)]
+pub enum DeepgramInboundRef<'a> {
+    Control(ProviderControlEventRef<'a>),
+    Signal(ProviderSignalEventRef<'a>),
     Other,
 }
 
@@ -279,76 +443,89 @@ pub enum ControlEventParseError {
 }
 
 #[derive(Deserialize)]
-struct MessageEnvelope {
-    #[serde(rename = "type")]
-    message_type: Option<String>,
+#[serde(tag = "type")]
+enum RawFluxInboundWire<'a> {
+    Connected {
+        #[serde(borrow)]
+        request_id: &'a str,
+        sequence_id: u64,
+    },
+    ConfigureSuccess {
+        #[serde(default, borrow)]
+        request_id: Option<&'a str>,
+        #[serde(default)]
+        sequence_id: Option<u64>,
+        thresholds: RawFluxThresholdState,
+        #[serde(default, borrow)]
+        keyterms: Vec<&'a str>,
+        #[serde(default, borrow)]
+        language_hints: Vec<&'a str>,
+    },
+    ConfigureFailure {
+        #[serde(default, borrow)]
+        request_id: Option<&'a str>,
+        #[serde(default)]
+        sequence_id: Option<u64>,
+        #[serde(default, borrow)]
+        code: Option<&'a str>,
+        #[serde(default, borrow)]
+        description: Option<&'a str>,
+    },
+    Error {
+        #[serde(default, borrow)]
+        code: Option<&'a str>,
+        #[serde(default, borrow)]
+        description: Option<&'a str>,
+    },
+    TurnInfo {
+        sequence_id: u64,
+        turn_index: u64,
+        event: RawFluxTurnEvent,
+        #[serde(default, borrow)]
+        transcript: &'a str,
+        #[serde(default, borrow)]
+        languages: Vec<&'a str>,
+        #[serde(default)]
+        words: Vec<serde::de::IgnoredAny>,
+    },
+    #[serde(other)]
+    Other,
 }
 
 #[derive(Deserialize)]
-struct RawConnectedWire {
-    request_id: String,
-    sequence_id: u64,
+#[serde(tag = "type")]
+enum VoiceAgentInboundWire<'a> {
+    Welcome,
+    SettingsApplied,
+    ListenUpdated,
+    Warning {
+        #[serde(borrow)]
+        code: &'a str,
+        #[serde(default, borrow)]
+        description: Option<&'a str>,
+    },
+    Error {
+        #[serde(default, borrow)]
+        code: Option<&'a str>,
+        #[serde(default, borrow)]
+        description: Option<&'a str>,
+    },
+    ConversationText {
+        role: ConversationRole,
+        #[serde(borrow)]
+        content: &'a str,
+        #[serde(default, borrow)]
+        languages: Vec<&'a str>,
+    },
+    UserStartedSpeaking,
+    #[serde(other)]
+    Other,
 }
 
 #[derive(Deserialize)]
-struct RawConfigureSuccessWire {
-    #[serde(default)]
-    request_id: Option<String>,
-    #[serde(default)]
-    sequence_id: Option<u64>,
-    thresholds: RawFluxThresholdState,
-    #[serde(default)]
-    keyterms: Vec<String>,
-    #[serde(default)]
-    language_hints: Vec<String>,
-}
-
-#[derive(Deserialize)]
-struct RawConfigureFailureWire {
-    #[serde(default)]
-    request_id: Option<String>,
-    #[serde(default)]
-    sequence_id: Option<u64>,
-    #[serde(default)]
-    code: Option<String>,
-    #[serde(default)]
-    description: Option<String>,
-}
-
-#[derive(Deserialize)]
-struct VoiceWarningWire {
-    code: String,
-    #[serde(default)]
-    description: Option<String>,
-}
-
-#[derive(Deserialize)]
-struct FatalErrorWire {
-    #[serde(default)]
-    code: Option<String>,
-    #[serde(default)]
-    description: Option<String>,
-}
-
-#[derive(Deserialize)]
-struct RawTurnInfoWire {
-    sequence_id: u64,
-    turn_index: u64,
-    event: RawFluxTurnEvent,
-    #[serde(default)]
-    transcript: String,
-    #[serde(default)]
-    languages: Vec<String>,
-    #[serde(default)]
-    words: Vec<serde_json::Value>,
-}
-
-#[derive(Deserialize)]
-struct VoiceConversationWire {
-    role: ConversationRole,
-    content: String,
-    #[serde(default)]
-    languages: Vec<String>,
+struct MessageTypeRef<'a> {
+    #[serde(rename = "type", borrow)]
+    message_type: Option<&'a str>,
 }
 
 /// Parses only provider control messages relevant to CallPhase.
@@ -358,10 +535,10 @@ pub fn parse_control_event(
     provider: ProviderKind,
     json: &str,
 ) -> Result<Option<ProviderControlEvent>, ControlEventParseError> {
-    let envelope: MessageEnvelope =
+    let envelope: MessageTypeRef<'_> =
         serde_json::from_str(json).map_err(ControlEventParseError::InvalidJson)?;
     if matches!(
-        (provider, envelope.message_type.as_deref()),
+        (provider, envelope.message_type),
         (ProviderKind::RawFluxV2, Some("TurnInfo"))
             | (
                 ProviderKind::VoiceAgent,
@@ -381,110 +558,225 @@ pub fn parse_inbound(
     provider: ProviderKind,
     json: &str,
 ) -> Result<DeepgramInbound, ControlEventParseError> {
-    let value: serde_json::Value =
-        serde_json::from_str(json).map_err(ControlEventParseError::InvalidJson)?;
-    let envelope: MessageEnvelope =
-        serde_json::from_value(value.clone()).map_err(ControlEventParseError::InvalidEnvelope)?;
-    let Some(message_type) = envelope.message_type else {
-        return Ok(DeepgramInbound::Other);
-    };
+    Ok(parse_inbound_ref(provider, json)?.into_owned())
+}
 
-    macro_rules! decode {
-        ($wire:ty) => {
-            serde_json::from_value::<$wire>(value).map_err(|source| {
-                ControlEventParseError::MalformedKnownMessage {
-                    message_type: message_type.clone(),
-                    source,
+/// Parses and classifies a provider text frame without copying string fields.
+pub fn parse_inbound_ref<'a>(
+    provider: ProviderKind,
+    json: &'a str,
+) -> Result<DeepgramInboundRef<'a>, ControlEventParseError> {
+    let result = match provider {
+        ProviderKind::RawFluxV2 => {
+            let wire = decode_tagged::<RawFluxInboundWire<'a>>(json, "Raw Flux")?;
+            match wire {
+                RawFluxInboundWire::Connected {
+                    request_id,
+                    sequence_id,
+                } => DeepgramInboundRef::Control(ProviderControlEventRef::RawFluxConnected(
+                    RawFluxConnectedRef {
+                        request_id,
+                        sequence_id,
+                    },
+                )),
+                RawFluxInboundWire::ConfigureSuccess {
+                    request_id,
+                    sequence_id,
+                    thresholds,
+                    keyterms,
+                    language_hints,
+                } => DeepgramInboundRef::Control(ProviderControlEventRef::RawFluxConfigureSuccess(
+                    RawFluxConfigureSuccessRef {
+                        request_id,
+                        sequence_id,
+                        thresholds,
+                        keyterms,
+                        language_hints,
+                    },
+                )),
+                RawFluxInboundWire::ConfigureFailure {
+                    request_id,
+                    sequence_id,
+                    code,
+                    description,
+                } => DeepgramInboundRef::Control(ProviderControlEventRef::RawFluxConfigureFailure(
+                    RawFluxConfigureFailureRef {
+                        request_id,
+                        sequence_id,
+                        code,
+                        description,
+                    },
+                )),
+                RawFluxInboundWire::Error { code, description } => {
+                    DeepgramInboundRef::Control(ProviderControlEventRef::RawFluxFatal(
+                        ProviderFatalErrorRef { code, description },
+                    ))
                 }
-            })?
-        };
-    }
-
-    let event = match (provider, message_type.as_str()) {
-        (ProviderKind::RawFluxV2, "Connected") => {
-            let wire = decode!(RawConnectedWire);
-            ProviderControlEvent::RawFluxConnected(RawFluxConnected {
-                request_id: wire.request_id,
-                sequence_id: wire.sequence_id,
-            })
+                RawFluxInboundWire::TurnInfo {
+                    sequence_id,
+                    turn_index,
+                    event,
+                    transcript,
+                    languages,
+                    words,
+                } => DeepgramInboundRef::Signal(ProviderSignalEventRef::RawFluxTurn(
+                    RawFluxTurnSignalRef {
+                        sequence_id,
+                        turn_index,
+                        event,
+                        transcript,
+                        languages,
+                        word_count: words.len(),
+                    },
+                )),
+                RawFluxInboundWire::Other => DeepgramInboundRef::Other,
+            }
         }
-        (ProviderKind::RawFluxV2, "ConfigureSuccess") => {
-            let wire = decode!(RawConfigureSuccessWire);
-            ProviderControlEvent::RawFluxConfigureSuccess(RawFluxConfigureSuccess {
-                request_id: wire.request_id,
-                sequence_id: wire.sequence_id,
-                thresholds: wire.thresholds,
-                keyterms: wire.keyterms,
-                language_hints: wire.language_hints,
-            })
+        ProviderKind::VoiceAgent => {
+            let wire = decode_tagged::<VoiceAgentInboundWire<'a>>(json, "Voice Agent")?;
+            match wire {
+                VoiceAgentInboundWire::Welcome => {
+                    DeepgramInboundRef::Control(ProviderControlEventRef::VoiceAgentWelcome)
+                }
+                VoiceAgentInboundWire::SettingsApplied => {
+                    DeepgramInboundRef::Control(ProviderControlEventRef::VoiceAgentSettingsApplied)
+                }
+                VoiceAgentInboundWire::ListenUpdated => {
+                    DeepgramInboundRef::Control(ProviderControlEventRef::VoiceAgentListenUpdated)
+                }
+                VoiceAgentInboundWire::Warning { code, description } => {
+                    DeepgramInboundRef::Control(ProviderControlEventRef::VoiceAgentWarning(
+                        VoiceAgentWarningRef { code, description },
+                    ))
+                }
+                VoiceAgentInboundWire::Error { code, description } => {
+                    DeepgramInboundRef::Control(ProviderControlEventRef::VoiceAgentFatal(
+                        ProviderFatalErrorRef { code, description },
+                    ))
+                }
+                VoiceAgentInboundWire::ConversationText {
+                    role,
+                    content,
+                    languages,
+                } => DeepgramInboundRef::Signal(ProviderSignalEventRef::VoiceAgentConversation(
+                    VoiceAgentConversationSignalRef {
+                        role,
+                        content,
+                        languages,
+                    },
+                )),
+                VoiceAgentInboundWire::UserStartedSpeaking => DeepgramInboundRef::Signal(
+                    ProviderSignalEventRef::VoiceAgentUserStartedSpeaking,
+                ),
+                VoiceAgentInboundWire::Other => DeepgramInboundRef::Other,
+            }
         }
-        (ProviderKind::RawFluxV2, "ConfigureFailure") => {
-            let wire = decode!(RawConfigureFailureWire);
-            ProviderControlEvent::RawFluxConfigureFailure(RawFluxConfigureFailure {
-                request_id: wire.request_id,
-                sequence_id: wire.sequence_id,
-                code: wire.code,
-                description: wire.description,
-            })
-        }
-        (ProviderKind::RawFluxV2, "Error") => {
-            let wire = decode!(FatalErrorWire);
-            ProviderControlEvent::RawFluxFatal(ProviderFatalError {
-                code: wire.code,
-                description: wire.description,
-            })
-        }
-        (ProviderKind::VoiceAgent, "SettingsApplied") => {
-            ProviderControlEvent::VoiceAgentSettingsApplied
-        }
-        (ProviderKind::VoiceAgent, "ListenUpdated") => {
-            ProviderControlEvent::VoiceAgentListenUpdated
-        }
-        (ProviderKind::VoiceAgent, "Warning") => {
-            let wire = decode!(VoiceWarningWire);
-            ProviderControlEvent::VoiceAgentWarning(VoiceAgentWarning {
-                code: wire.code,
-                description: wire.description,
-            })
-        }
-        (ProviderKind::VoiceAgent, "Error") => {
-            let wire = decode!(FatalErrorWire);
-            ProviderControlEvent::VoiceAgentFatal(ProviderFatalError {
-                code: wire.code,
-                description: wire.description,
-            })
-        }
-        (ProviderKind::RawFluxV2, "TurnInfo") => {
-            let wire = decode!(RawTurnInfoWire);
-            return Ok(DeepgramInbound::Signal(ProviderSignalEvent::RawFluxTurn(
-                RawFluxTurnSignal {
-                    sequence_id: wire.sequence_id,
-                    turn_index: wire.turn_index,
-                    event: wire.event,
-                    transcript: wire.transcript,
-                    languages: wire.languages,
-                    word_count: wire.words.len(),
-                },
-            )));
-        }
-        (ProviderKind::VoiceAgent, "ConversationText") => {
-            let wire = decode!(VoiceConversationWire);
-            return Ok(DeepgramInbound::Signal(
-                ProviderSignalEvent::VoiceAgentConversation(VoiceAgentConversationSignal {
-                    role: wire.role,
-                    content: wire.content,
-                    languages: wire.languages,
-                }),
-            ));
-        }
-        (ProviderKind::VoiceAgent, "UserStartedSpeaking") => {
-            return Ok(DeepgramInbound::Signal(
-                ProviderSignalEvent::VoiceAgentUserStartedSpeaking,
-            ));
-        }
-        _ => return Ok(DeepgramInbound::Other),
     };
-    Ok(DeepgramInbound::Control(event))
+    Ok(result)
+}
+
+fn decode_tagged<'a, T>(json: &'a str, provider: &str) -> Result<T, ControlEventParseError>
+where
+    T: Deserialize<'a>,
+{
+    serde_json::from_str(json).map_err(|source| {
+        if source.is_syntax() || source.is_eof() {
+            ControlEventParseError::InvalidJson(source)
+        } else {
+            ControlEventParseError::MalformedKnownMessage {
+                message_type: provider.to_owned(),
+                source,
+            }
+        }
+    })
+}
+
+impl DeepgramInboundRef<'_> {
+    fn into_owned(self) -> DeepgramInbound {
+        match self {
+            Self::Control(event) => DeepgramInbound::Control(event.into_owned()),
+            Self::Signal(event) => DeepgramInbound::Signal(event.into_owned()),
+            Self::Other => DeepgramInbound::Other,
+        }
+    }
+}
+
+impl ProviderControlEventRef<'_> {
+    pub fn into_owned(self) -> ProviderControlEvent {
+        match self {
+            Self::RawFluxConnected(value) => {
+                ProviderControlEvent::RawFluxConnected(RawFluxConnected {
+                    request_id: value.request_id.to_owned(),
+                    sequence_id: value.sequence_id,
+                })
+            }
+            Self::RawFluxConfigureSuccess(value) => {
+                ProviderControlEvent::RawFluxConfigureSuccess(RawFluxConfigureSuccess {
+                    request_id: value.request_id.map(str::to_owned),
+                    sequence_id: value.sequence_id,
+                    thresholds: value.thresholds,
+                    keyterms: value.keyterms.into_iter().map(str::to_owned).collect(),
+                    language_hints: value
+                        .language_hints
+                        .into_iter()
+                        .map(str::to_owned)
+                        .collect(),
+                })
+            }
+            Self::RawFluxConfigureFailure(value) => {
+                ProviderControlEvent::RawFluxConfigureFailure(RawFluxConfigureFailure {
+                    request_id: value.request_id.map(str::to_owned),
+                    sequence_id: value.sequence_id,
+                    code: value.code.map(str::to_owned),
+                    description: value.description.map(str::to_owned),
+                })
+            }
+            Self::RawFluxFatal(value) => ProviderControlEvent::RawFluxFatal(ProviderFatalError {
+                code: value.code.map(str::to_owned),
+                description: value.description.map(str::to_owned),
+            }),
+            Self::VoiceAgentWelcome => ProviderControlEvent::VoiceAgentWelcome,
+            Self::VoiceAgentSettingsApplied => ProviderControlEvent::VoiceAgentSettingsApplied,
+            Self::VoiceAgentListenUpdated => ProviderControlEvent::VoiceAgentListenUpdated,
+            Self::VoiceAgentWarning(value) => {
+                ProviderControlEvent::VoiceAgentWarning(VoiceAgentWarning {
+                    code: value.code.to_owned(),
+                    description: value.description.map(str::to_owned),
+                })
+            }
+            Self::VoiceAgentFatal(value) => {
+                ProviderControlEvent::VoiceAgentFatal(ProviderFatalError {
+                    code: value.code.map(str::to_owned),
+                    description: value.description.map(str::to_owned),
+                })
+            }
+        }
+    }
+}
+
+impl ProviderSignalEventRef<'_> {
+    pub fn into_owned(self) -> ProviderSignalEvent {
+        match self {
+            Self::RawFluxTurn(value) => ProviderSignalEvent::RawFluxTurn(RawFluxTurnSignal {
+                sequence_id: value.sequence_id,
+                turn_index: value.turn_index,
+                event: value.event,
+                transcript: value.transcript.to_owned(),
+                languages: value.languages.into_iter().map(str::to_owned).collect(),
+                word_count: value.word_count,
+            }),
+            Self::VoiceAgentConversation(value) => {
+                ProviderSignalEvent::VoiceAgentConversation(VoiceAgentConversationSignal {
+                    role: value.role,
+                    content: value.content.to_owned(),
+                    languages: value.languages.into_iter().map(str::to_owned).collect(),
+                })
+            }
+            Self::VoiceAgentUserStartedSpeaking => {
+                ProviderSignalEvent::VoiceAgentUserStartedSpeaking
+            }
+        }
+    }
 }
 
 pub fn compile_initial(policy: &CompiledPolicy) -> InitialListenArtifact {
@@ -496,6 +788,19 @@ pub fn compile_initial(policy: &CompiledPolicy) -> InitialListenArtifact {
             listen: voice_initial_listen(&policy.baseline),
         },
     }
+}
+
+pub fn compile_initial_ref<'a>(
+    policy: &CompiledPolicy,
+    desired: &'a CanonicalListenConfig,
+) -> Result<InitialListenArtifactRef<'a>, AdapterError> {
+    validate_configs(policy, desired, desired)?;
+    Ok(match policy.provider {
+        ProviderKind::RawFluxV2 => InitialListenArtifactRef::RawFluxV2(desired),
+        ProviderKind::VoiceAgent => {
+            InitialListenArtifactRef::VoiceAgent(voice_initial_listen_ref(desired))
+        }
+    })
 }
 
 /// Compiles initial connection settings for a baseline or phase configuration.
@@ -524,12 +829,15 @@ pub fn compile_transition(
     current: &CanonicalListenConfig,
     desired: &CanonicalListenConfig,
 ) -> Result<Option<ControlArtifact>, AdapterError> {
-    if current.model != policy.model || desired.model != policy.model {
-        return Err(AdapterError::ModelMismatch);
-    }
-    if current.eager_eot_threshold.is_some() != desired.eager_eot_threshold.is_some() {
-        return Err(AdapterError::EagerPresenceTransition);
-    }
+    Ok(compile_transition_ref(policy, current, desired)?.map(ControlArtifactRef::into_owned))
+}
+
+pub fn compile_transition_ref<'a>(
+    policy: &CompiledPolicy,
+    current: &CanonicalListenConfig,
+    desired: &'a CanonicalListenConfig,
+) -> Result<Option<ControlArtifactRef<'a>>, AdapterError> {
+    validate_configs(policy, current, desired)?;
     if current == desired {
         return Ok(None);
     }
@@ -541,27 +849,27 @@ pub fn compile_transition(
         .flatten();
     let eot_timeout_ms =
         (current.eot_timeout_ms != desired.eot_timeout_ms).then_some(desired.eot_timeout_ms);
-    let keyterms = (current.keyterms != desired.keyterms).then(|| desired.keyterms.clone());
+    let keyterms = (current.keyterms != desired.keyterms).then_some(desired.keyterms.as_slice());
 
-    match policy.provider {
+    Ok(Some(match policy.provider {
         ProviderKind::RawFluxV2 => {
             let thresholds = ThresholdUpdate {
                 eot_threshold,
                 eager_eot_threshold,
                 eot_timeout_ms,
             };
-            Ok(Some(ControlArtifact::RawFlux(RawFluxConfigure {
+            ControlArtifactRef::RawFlux(RawFluxConfigureRef {
                 message_type: RawConfigureType::Configure,
                 thresholds: (!thresholds.is_empty()).then_some(thresholds),
                 keyterms,
                 language_hints: (current.language_hints != desired.language_hints)
-                    .then(|| desired.language_hints.clone()),
-            })))
+                    .then_some(desired.language_hints.as_slice()),
+            })
         }
-        ProviderKind::VoiceAgent => Ok(Some(ControlArtifact::VoiceAgent(VoiceAgentUpdateListen {
+        ProviderKind::VoiceAgent => ControlArtifactRef::VoiceAgent(VoiceAgentUpdateListenRef {
             message_type: VoiceAgentUpdateListenType::UpdateListen,
-            listen: VoiceAgentUpdateListenBody {
-                provider: VoiceAgentUpdateProvider {
+            listen: VoiceAgentUpdateListenBodyRef {
+                provider: VoiceAgentUpdateProviderRef {
                     provider_type: DeepgramProviderType::Deepgram,
                     version: VoiceAgentListenVersion::V2,
                     model: policy.model,
@@ -569,11 +877,111 @@ pub fn compile_transition(
                     eager_eot_threshold,
                     eot_timeout_ms,
                     keyterms,
-                    // Voice Agent clears hints when omitted, so always send canonical state.
-                    language_hints: desired.language_hints.clone(),
+                    language_hints: desired.language_hints.as_slice(),
                 },
             },
-        }))),
+        }),
+    }))
+}
+
+pub fn encode_control_json(
+    artifact: &ControlArtifactRef<'_>,
+    buffer: &mut Vec<u8>,
+    maximum: usize,
+) -> Result<(), WireEncodeError> {
+    encode_json_bounded(artifact, buffer, maximum)
+}
+
+pub fn encode_voice_agent_listen_json(
+    listen: &VoiceAgentListenRef<'_>,
+    buffer: &mut Vec<u8>,
+    maximum: usize,
+) -> Result<(), WireEncodeError> {
+    encode_json_bounded(listen, buffer, maximum)
+}
+
+fn encode_json_bounded(
+    value: &impl Serialize,
+    buffer: &mut Vec<u8>,
+    maximum: usize,
+) -> Result<(), WireEncodeError> {
+    buffer.clear();
+    let mut writer = BoundedBuffer {
+        buffer,
+        maximum,
+        actual: 0,
+    };
+    serde_json::to_writer(&mut writer, value)?;
+    if writer.actual > maximum {
+        let actual = writer.actual;
+        writer.buffer.clear();
+        return Err(WireEncodeError::FrameTooLarge { actual, maximum });
+    }
+    Ok(())
+}
+
+struct BoundedBuffer<'a> {
+    buffer: &'a mut Vec<u8>,
+    maximum: usize,
+    actual: usize,
+}
+
+impl std::io::Write for BoundedBuffer<'_> {
+    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+        self.actual = self.actual.saturating_add(bytes.len());
+        let remaining = self.maximum.saturating_sub(self.buffer.len());
+        self.buffer
+            .extend_from_slice(&bytes[..bytes.len().min(remaining)]);
+        Ok(bytes.len())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+fn validate_configs(
+    policy: &CompiledPolicy,
+    current: &CanonicalListenConfig,
+    desired: &CanonicalListenConfig,
+) -> Result<(), AdapterError> {
+    if current.model != policy.model || desired.model != policy.model {
+        return Err(AdapterError::ModelMismatch);
+    }
+    if current.eager_eot_threshold.is_some() != desired.eager_eot_threshold.is_some() {
+        return Err(AdapterError::EagerPresenceTransition);
+    }
+    Ok(())
+}
+
+impl ControlArtifactRef<'_> {
+    fn into_owned(self) -> ControlArtifact {
+        match self {
+            Self::RawFlux(value) => ControlArtifact::RawFlux(RawFluxConfigure {
+                message_type: value.message_type,
+                thresholds: value.thresholds,
+                keyterms: value.keyterms.map(<[String]>::to_vec),
+                language_hints: value.language_hints.map(<[String]>::to_vec),
+            }),
+            Self::VoiceAgent(value) => {
+                let provider = value.listen.provider;
+                ControlArtifact::VoiceAgent(VoiceAgentUpdateListen {
+                    message_type: value.message_type,
+                    listen: VoiceAgentUpdateListenBody {
+                        provider: VoiceAgentUpdateProvider {
+                            provider_type: provider.provider_type,
+                            version: provider.version,
+                            model: provider.model,
+                            eot_threshold: provider.eot_threshold,
+                            eager_eot_threshold: provider.eager_eot_threshold,
+                            eot_timeout_ms: provider.eot_timeout_ms,
+                            keyterms: provider.keyterms.map(<[String]>::to_vec),
+                            language_hints: provider.language_hints.to_vec(),
+                        },
+                    },
+                })
+            }
+        }
     }
 }
 
@@ -613,6 +1021,21 @@ fn voice_initial_listen(config: &CanonicalListenConfig) -> VoiceAgentListen {
             eot_timeout_ms: config.eot_timeout_ms,
             keyterms: config.keyterms.clone(),
             language_hints: config.language_hints.clone(),
+        },
+    }
+}
+
+fn voice_initial_listen_ref(config: &CanonicalListenConfig) -> VoiceAgentListenRef<'_> {
+    VoiceAgentListenRef {
+        provider: VoiceAgentListenProviderRef {
+            provider_type: DeepgramProviderType::Deepgram,
+            version: VoiceAgentListenVersion::V2,
+            model: config.model,
+            eot_threshold: config.eot_threshold,
+            eager_eot_threshold: config.eager_eot_threshold,
+            eot_timeout_ms: config.eot_timeout_ms,
+            keyterms: &config.keyterms,
+            language_hints: &config.language_hints,
         },
     }
 }
@@ -890,5 +1313,69 @@ mod tests {
                 }
             ))
         ));
+    }
+
+    #[test]
+    fn borrowed_parser_returns_views_into_the_input_frame_and_classifies_welcome() {
+        let json = r#"{
+            "type":"ConversationText",
+            "role":"user",
+            "content":"borrowed transcript",
+            "languages":["en"]
+        }"#;
+        let inbound = parse_inbound_ref(ProviderKind::VoiceAgent, json).unwrap();
+        let DeepgramInboundRef::Signal(ProviderSignalEventRef::VoiceAgentConversation(signal)) =
+            inbound
+        else {
+            panic!("expected borrowed conversation signal");
+        };
+        assert_eq!(signal.content, "borrowed transcript");
+        assert!(signal.content.as_ptr() >= json.as_ptr());
+        assert!(signal.content.as_ptr() < json.as_ptr().wrapping_add(json.len()));
+        assert_eq!(
+            parse_inbound_ref(ProviderKind::VoiceAgent, r#"{"type":"Welcome"}"#).unwrap(),
+            DeepgramInboundRef::Control(ProviderControlEventRef::VoiceAgentWelcome)
+        );
+    }
+
+    #[test]
+    fn borrowed_transition_encoding_matches_owned_wire_and_enforces_limit() {
+        let policy = compiled(ProviderKind::RawFluxV2);
+        let desired = &policy.phases[0].desired;
+        let borrowed = compile_transition_ref(&policy, &policy.baseline, desired)
+            .unwrap()
+            .unwrap();
+        let owned = compile_transition(&policy, &policy.baseline, desired)
+            .unwrap()
+            .unwrap();
+        let mut buffer = Vec::new();
+        encode_control_json(&borrowed, &mut buffer, 64 * 1024).unwrap();
+        assert_eq!(
+            serde_json::from_slice::<serde_json::Value>(&buffer).unwrap(),
+            serde_json::to_value(owned).unwrap()
+        );
+        assert!(matches!(
+            encode_control_json(&borrowed, &mut buffer, 8),
+            Err(WireEncodeError::FrameTooLarge { .. })
+        ));
+        assert!(buffer.is_empty());
+    }
+
+    #[test]
+    fn voice_listen_encoding_enforces_frame_limit() {
+        let policy = compiled(ProviderKind::VoiceAgent);
+        let InitialListenArtifactRef::VoiceAgent(listen) =
+            compile_initial_ref(&policy, &policy.baseline).unwrap()
+        else {
+            unreachable!()
+        };
+        let mut buffer = Vec::new();
+        encode_voice_agent_listen_json(&listen, &mut buffer, 64 * 1024).unwrap();
+        assert!(!buffer.is_empty());
+        assert!(matches!(
+            encode_voice_agent_listen_json(&listen, &mut buffer, 8),
+            Err(WireEncodeError::FrameTooLarge { .. })
+        ));
+        assert!(buffer.is_empty());
     }
 }

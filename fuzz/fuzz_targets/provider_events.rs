@@ -10,5 +10,7 @@ fuzz_target!(|data: &[u8]| {
         let _ = callphase_deepgram::parse_control_event(ProviderKind::VoiceAgent, text);
         let _ = callphase_deepgram::parse_inbound(ProviderKind::RawFluxV2, text);
         let _ = callphase_deepgram::parse_inbound(ProviderKind::VoiceAgent, text);
+        let _ = callphase_deepgram::parse_inbound_ref(ProviderKind::RawFluxV2, text);
+        let _ = callphase_deepgram::parse_inbound_ref(ProviderKind::VoiceAgent, text);
     }
 });
