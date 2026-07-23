@@ -1,0 +1,55 @@
+{
+  "name": "@callphase/sdk",
+  "version": "0.1.0",
+  "description": "Low-latency Deepgram listening policy and session runtime",
+  "license": "MIT OR Apache-2.0",
+  "engines": { "node": ">=22" },
+  "type": "module",
+  "main": "dist/index.cjs",
+  "module": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "import": { "types": "./dist/index.d.ts", "default": "./dist/index.js" },
+      "require": { "types": "./dist/index.d.cts", "default": "./dist/index.cjs" }
+    }
+  },
+  "files": ["dist", "native/index.cjs"],
+  "napi": {
+    "binaryName": "index",
+    "targets": [
+      "x86_64-unknown-linux-gnu",
+      "aarch64-unknown-linux-gnu",
+      "x86_64-unknown-linux-musl",
+      "aarch64-unknown-linux-musl",
+      "x86_64-apple-darwin",
+      "aarch64-apple-darwin",
+      "x86_64-pc-windows-msvc"
+    ]
+  },
+  "optionalDependencies": {
+    "@callphase/sdk-darwin-arm64": "0.1.0",
+    "@callphase/sdk-darwin-x64": "0.1.0",
+    "@callphase/sdk-linux-arm64-gnu": "0.1.0",
+    "@callphase/sdk-linux-arm64-musl": "0.1.0",
+    "@callphase/sdk-linux-x64-gnu": "0.1.0",
+    "@callphase/sdk-linux-x64-musl": "0.1.0",
+    "@callphase/sdk-win32-x64-msvc": "0.1.0"
+  },
+  "scripts": {
+    "build:native": "napi build --manifest-path native/Cargo.toml --platform --release --js index.cjs --dts index.d.cts",
+    "build:ts": "tsup src/index.ts --format esm,cjs --dts --clean --external ../native/index.cjs",
+    "build": "npm run build:native && npm run build:ts",
+    "test": "vitest run",
+    "test:package": "node scripts/package-smoke.mjs",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@napi-rs/cli": "^3.4.0",
+    "@types/node": "^24.0.0",
+    "tsup": "^8.5.0",
+    "tsx": "^4.20.0",
+    "typescript": "^5.9.0",
+    "vitest": "^3.2.0"
+  }
+}

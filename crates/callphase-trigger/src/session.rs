@@ -13,8 +13,8 @@ use callphase_deepgram::{
 };
 use callphase_runtime::{
     ConnectionEpoch, ContextGeneration, EventOutcome, GeneratedTarget, GeneratedTargetExplanation,
-    ListenTarget, RequestOutcome, RuntimeError, RuntimeSession, SessionAction, SessionSnapshot,
-    TimeoutOutcome, TransitionId, TransportFailure, TransportOutcome,
+    ListenTarget, RequestOutcome, RuntimeError, RuntimeOptions, RuntimeSession, SessionAction,
+    SessionSnapshot, TimeoutOutcome, TransitionId, TransportFailure, TransportOutcome,
 };
 use language_tags::LanguageTag;
 use unicode_casefold::UnicodeCaseFold;
@@ -104,9 +104,18 @@ impl AutomationSession {
     }
 
     pub fn with_plan(plan: Arc<TriggerPlan>) -> Self {
+        Self::with_plan_and_runtime_options(plan, RuntimeOptions::default())
+            .expect("default runtime options are valid")
+    }
+
+    /// Builds a selector with explicit acknowledgement timing for its runtime session.
+    pub fn with_plan_and_runtime_options(
+        plan: Arc<TriggerPlan>,
+        runtime_options: RuntimeOptions,
+    ) -> Result<Self, RuntimeError> {
         let policy = Arc::clone(plan.policy());
         let selected_base = plan.policy.automation.fallback;
-        let mut runtime = RuntimeSession::new(policy);
+        let mut runtime = RuntimeSession::with_options(policy, runtime_options)?;
         let selected = listen_target(selected_base);
         if selected != ListenTarget::Baseline {
             runtime
@@ -119,7 +128,7 @@ impl AutomationSession {
         let sensitive_patterns = plan.sensitive_patterns.len();
         let insensitive_patterns = plan.insensitive_patterns.len();
         let selected_target = runtime.desired();
-        Self {
+        Ok(Self {
             plan,
             runtime,
             active: vec![None; groups],
@@ -155,7 +164,7 @@ impl AutomationSession {
                 language_lock: None,
                 context_generations: Vec::new(),
             },
-        }
+        })
     }
 
     pub fn plan(&self) -> &Arc<TriggerPlan> {

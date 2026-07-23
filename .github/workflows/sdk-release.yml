@@ -1,0 +1,124 @@
+name: sdk-release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  python-wheels:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, target: x86_64 }
+          - { os: ubuntu-latest, target: aarch64 }
+          - { os: ubuntu-latest, target: x86_64-unknown-linux-musl }
+          - { os: ubuntu-latest, target: aarch64-unknown-linux-musl }
+          - { os: macos-13, target: x86_64 }
+          - { os: macos-14, target: aarch64 }
+          - { os: windows-latest, target: x64 }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.97.1
+      - uses: PyO3/maturin-action@v1
+        with:
+          target: ${{ matrix.target }}
+          manylinux: auto
+          args: --locked --release --out dist --manifest-path sdks/python/native/Cargo.toml
+      - uses: actions/upload-artifact@v4
+        with:
+          name: python-${{ matrix.target }}
+          path: dist/*.whl
+
+  node-addons:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, target: x86_64-unknown-linux-gnu, cross: false }
+          - { os: ubuntu-latest, target: aarch64-unknown-linux-gnu, cross: true }
+          - { os: ubuntu-latest, target: x86_64-unknown-linux-musl, cross: true }
+          - { os: ubuntu-latest, target: aarch64-unknown-linux-musl, cross: true }
+          - { os: macos-13, target: x86_64-apple-darwin, cross: false }
+          - { os: macos-14, target: aarch64-apple-darwin, cross: false }
+          - { os: windows-latest, target: x86_64-pc-windows-msvc, cross: false }
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        working-directory: sdks/typescript
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.97.1
+          targets: ${{ matrix.target }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: goto-bus-stop/setup-zig@v2
+        if: matrix.cross
+      - run: npm ci
+      - name: Build native addon
+        run: npx napi build --manifest-path native/Cargo.toml --platform --release --target ${{ matrix.target }} ${{ matrix.cross && '--cross-compile' || '' }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: node-${{ matrix.target }}
+          path: sdks/typescript/native/*.node
+
+  publish:
+    needs: [python-wheels, node-addons]
+    runs-on: ubuntu-latest
+    environment: release
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: python-*
+          path: dist/python
+          merge-multiple: true
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: node-*
+          path: sdks/typescript/artifacts
+          merge-multiple: true
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+      - run: python scripts/check-sdk-versions.py
+      - name: Verify Python wheels
+        run: |
+          python -m pip install "twine>=6,<7"
+          twine check dist/python/*.whl
+      - name: Assemble and verify npm packages
+        working-directory: sdks/typescript
+        run: |
+          npm ci
+          cp artifacts/*.node native/
+          npx napi artifacts
+          npm run build:ts
+          npm pack --dry-run
+      - name: Publish platform npm packages
+        working-directory: sdks/typescript
+        run: for package in npm/*; do npm publish "./$package" --access public --provenance; done
+      - name: Publish root npm package
+        working-directory: sdks/typescript
+        run: npm publish --access public --provenance
+      - name: Publish Python wheels
+        uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          packages-dir: dist/python

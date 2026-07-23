@@ -1,4 +1,11 @@
 /target/
+**/__pycache__/
+**/.pytest_cache/
+**/node_modules/
+**/dist/
+*.whl
+*.node
+*.tgz
 /.idea/
 /.vscode/
 *.profraw

@@ -1,0 +1,25 @@
+[package]
+name = "callphase-sdk-core"
+description = "Stable owned facade for CallPhase language SDKs"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+callphase-config = { version = "0.1.0", path = "../callphase-config" }
+callphase-core.workspace = true
+callphase-driver.workspace = true
+callphase-runtime.workspace = true
+callphase-trigger.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+criterion = "0.7.0"
+
+[[bench]]
+name = "sdk"
+harness = false

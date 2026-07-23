@@ -23,6 +23,17 @@ keyterm list.
 | Ready-session snapshot | 4.200-4.240 ns |
 | Application event selection, 1,000 rules | 529.10-531.54 ns |
 | 256-byte transcript, 10,000 literals and 128 regexes | 24.830-24.940 us |
+| SDK facade audio permit without control | 41.717-43.132 ns |
+| Python audio permit without control, p50/p99/p99.9 | 1.459/1.834/5.000 us |
+| Node audio permit without control, p50/p99/p99.9 | 1.792/2.333/12.708 us |
+| Python 10,000-session incremental RSS | 34,844,672 bytes |
+| Node 10,000-session incremental RSS | 38,305,792 bytes |
+| Retained RSS after 100,000 warm requests, Python/Node | 12,288/0 bytes |
+
+The SDK measurements were added July 22, 2026 using release builds and 100,000 samples after
+10,000 warm-up calls. Node ran as arm64. The locally available CPython 3.12 interpreter and its
+abi3 wheel ran as x86-64 under macOS translation, so the pinned Linux qualification host remains
+the authoritative release gate.
 
 The allocation run for the compiler workload reported:
 
@@ -50,4 +61,7 @@ cargo bench -p callphase-runtime --bench runtime -- --sample-size 20
 cargo bench -p callphase-runtime --bench allocations
 cargo bench -p callphase-trigger --bench trigger -- --sample-size 20
 cargo bench -p callphase-trigger --bench allocations
+cargo bench -p callphase-sdk-core --bench sdk
+python sdks/python/benchmarks/latency.py
+cd sdks/typescript && npm exec tsx benchmarks/latency.ts
 ```

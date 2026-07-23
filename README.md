@@ -29,6 +29,8 @@ message delivery, timers, and reconnection.
 - `callphase-runtime`: per-connection desired, pending, and applied state reconciliation.
 - `callphase-trigger`: deterministic automatic phase selection and runtime context.
 - `callphase-driver`: bounded real-time transport coordination and performance qualification.
+- `callphase-sdk-core`: owned, versioned boundary shared by language SDKs.
+- `callphase` for Python and `@callphase/sdk` for Node.js: native SDKs over the same Rust engine.
 
 ## Example
 
@@ -87,6 +89,8 @@ The [Automation Reference](docs/AUTOMATION.md) defines trigger timing, precedenc
 event mappings.
 The [Driver Reference](docs/DRIVER.md) defines handshake gates, backpressure, limits, and the
 performance contract.
+The [SDK Reference](docs/SDK.md) defines Python and TypeScript lifecycle, packaging, and writer
+integration behavior.
 
 ## Development
 
@@ -103,6 +107,7 @@ cargo bench -p callphase-trigger --bench trigger
 cargo bench -p callphase-trigger --bench allocations
 cargo bench -p callphase-driver --bench driver
 cargo bench -p callphase-driver --bench allocations
+cargo bench -p callphase-sdk-core --bench sdk
 cargo run -p callphase-config --bin generate-schema -- schemas/callphase-policy-v1.schema.json
 ```
 

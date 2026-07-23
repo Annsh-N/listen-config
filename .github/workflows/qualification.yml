@@ -113,6 +113,34 @@ jobs:
             target/release/examples/instruction_probe
           scripts/check-callgrind-regression.sh \
             /tmp/current.callgrind "$RUNNER_TOOL_CACHE/callphase/instructions.callgrind"
+      - name: Build Python SDK
+        run: |
+          python3 -m venv /tmp/callphase-sdk
+          /tmp/callphase-sdk/bin/pip install "maturin>=1.9,<2"
+          /tmp/callphase-sdk/bin/maturin build --release --manifest-path sdks/python/native/Cargo.toml --out /tmp/callphase-wheels
+          /tmp/callphase-sdk/bin/pip install /tmp/callphase-wheels/*.whl
+      - name: Enforce Python binding latency
+        run: |
+          /tmp/callphase-sdk/bin/python sdks/python/benchmarks/latency.py
+          /tmp/callphase-sdk/bin/python sdks/python/benchmarks/memory.py
+        env:
+          CALLPHASE_ENFORCE_PERF: "1"
+          CALLPHASE_ENFORCE_MEMORY: "1"
+          CALLPHASE_MEMORY_REQUESTS: "1000000"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Enforce Node binding latency
+        working-directory: sdks/typescript
+        run: |
+          npm ci
+          npm run build
+          npm exec tsx benchmarks/latency.ts
+          node --expose-gc --import tsx benchmarks/memory.ts
+        env:
+          CALLPHASE_ENFORCE_PERF: "1"
+          CALLPHASE_ENFORCE_MEMORY: "1"
+          CALLPHASE_MEMORY_REQUESTS: "1000000"
 
   live-canary:
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'

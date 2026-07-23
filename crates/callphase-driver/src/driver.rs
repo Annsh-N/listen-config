@@ -10,8 +10,8 @@ use callphase_deepgram::{
     compile_transition_ref, encode_control_json, encode_voice_agent_listen_json, parse_inbound_ref,
 };
 use callphase_runtime::{
-    ConnectionEpoch, EventOutcome, PreparedSessionArtifact, SessionArtifact, SessionStatus,
-    SubmissionDisposition, SubmissionOutcome, TimeoutOutcome, TransportFailure,
+    ConnectionEpoch, EventOutcome, PreparedSessionArtifact, RuntimeOptions, SessionArtifact,
+    SessionStatus, SubmissionDisposition, SubmissionOutcome, TimeoutOutcome, TransportFailure,
     TransportFailureKind,
 };
 use callphase_trigger::{
@@ -58,13 +58,22 @@ impl RealtimeDriver {
 
     /// Builds a driver from an already compiled, shareable trigger plan.
     pub fn with_plan(plan: Arc<TriggerPlan>, options: DriverOptions) -> Result<Self, DriverError> {
+        Self::with_plan_and_runtime_options(plan, options, RuntimeOptions::default())
+    }
+
+    /// Builds a driver with explicit transport and acknowledgement options.
+    pub fn with_plan_and_runtime_options(
+        plan: Arc<TriggerPlan>,
+        options: DriverOptions,
+        runtime_options: RuntimeOptions,
+    ) -> Result<Self, DriverError> {
         validate_options(&options)?;
         validate_static_limits(plan.policy(), &options)?;
         let policy = plan.policy();
         let provider = policy.provider;
         let groups = policy.automation.groups.len();
         Ok(Self {
-            automation: AutomationSession::with_plan(plan),
+            automation: AutomationSession::with_plan_and_runtime_options(plan, runtime_options)?,
             options,
             provider,
             transport: TransportStatus::Closed,
@@ -196,6 +205,27 @@ impl RealtimeDriver {
         driven.decision = decision;
         driven.provider = provider;
         Ok(driven)
+    }
+
+    /// Processes one atomic trigger batch under a single input sequence.
+    ///
+    /// This is used when a host supplies a committed transcript and its detected languages
+    /// together. Every input observes the same pre-batch selector state.
+    pub fn step_trigger_batch(
+        &mut self,
+        now: Instant,
+        inputs: &[TriggerInput<'_>],
+        sink: &mut impl ControlSink,
+    ) -> Result<DriverOutcome, DriverError> {
+        for input in inputs {
+            self.validate_trigger_size(*input)?;
+        }
+        let sequence = self.take_sequence()?;
+        let decision = self.automation.process_batch(sequence, now, inputs)?;
+        let mut outcome = self.drive_control(now, sink)?;
+        outcome.input = DriverInputEvent::SelectionProcessed;
+        outcome.decision = Some(decision);
+        Ok(outcome)
     }
 
     /// Attempts to hand the newest required control message to the ordered sink.

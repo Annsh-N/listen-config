@@ -1,0 +1,23 @@
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { Policy, Session, controlSink } from "../dist/index.js";
+
+const fixture = JSON.parse(readFileSync(fileURLToPath(new URL("../../../sdk-fixtures/raw-flux-lifecycle.json", import.meta.url)), "utf8")) as {policy_yaml: string};
+const policy = Policy.fromYaml(fixture.policy_yaml);
+const sink = controlSink(() => true);
+global.gc?.();
+const before = process.memoryUsage().rss;
+const count = Number(process.env.CALLPHASE_MEMORY_SESSIONS ?? "10000");
+const sessions = Array.from({length: count}, () => new Session(policy, sink));
+global.gc?.();
+const incremental = process.memoryUsage().rss - before;
+for (let index = 0; index < 10_000; index++) sessions[0]!.applicationEvent("asked_code");
+global.gc?.();
+const warm = process.memoryUsage().rss;
+for (let index = 0; index < Number(process.env.CALLPHASE_MEMORY_REQUESTS ?? "100000"); index++) sessions[0]!.applicationEvent("asked_code");
+global.gc?.();
+const retained = Math.max(0, process.memoryUsage().rss - warm);
+const result = {sessions: sessions.length, incremental_rss_bytes: incremental, bytes_per_session: incremental / sessions.length, retained_request_growth_bytes: retained};
+console.log(JSON.stringify(result));
+if (process.env.CALLPHASE_ENFORCE_MEMORY === "1" && incremental > 512 * 1024 * 1024) throw new Error(`memory contract failed: ${JSON.stringify(result)}`);
+if (process.env.CALLPHASE_ENFORCE_MEMORY === "1" && retained > 8 * 1024 * 1024) throw new Error(`retained-memory contract failed: ${JSON.stringify(result)}`);
