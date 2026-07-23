@@ -3,11 +3,18 @@ from pathlib import Path
 
 import pytest
 
-from callphase import ControlCommand, ControlSubmissionError, Policy, PolicyCompilationError, Session, control_sink
+from listen_config import (
+    ControlCommand,
+    ControlSubmissionError,
+    Policy,
+    PolicyCompilationError,
+    Session,
+    control_sink,
+)
 
 
 POLICY = """
-schema_version: callphase/v1
+schema_version: listen-config/v1
 session:
   provider: raw_flux_v2
   model: flux-general-en
@@ -80,4 +87,4 @@ def test_callback_exception_is_ambiguous_and_structured() -> None:
 
 def test_policy_errors_are_typed() -> None:
     with pytest.raises(PolicyCompilationError):
-        Policy.from_yaml("schema_version: callphase/v1\nsession:\n  provider: raw_flux_v2\n  model: flux-general-en\n  baseline:\n    languages: { mode: expected, hints: [es] }")
+        Policy.from_yaml("schema_version: listen-config/v1\nsession:\n  provider: raw_flux_v2\n  model: flux-general-en\n  baseline:\n    languages: { mode: expected, hints: [es] }")

@@ -1,10 +1,10 @@
 # Account Recovery Replay
 
-This offline demo drives the real CallPhase compiler, trigger engine, runtime, and transport
+This offline demo drives the real Listen Config compiler, trigger engine, runtime, and transport
 driver. It does not require a Deepgram account or network connection.
 
 ```sh
-cargo run --locked -p callphase-sdk-core --example account_recovery_replay
+cargo run --locked -p listen-config-sdk-core --example account_recovery_replay
 ```
 
 Pass `--json` for the complete machine-readable output.
@@ -23,5 +23,5 @@ The replay shows:
 machine. Run the drift check with:
 
 ```sh
-cargo run --locked -p callphase-sdk-core --example account_recovery_replay -- --check
+cargo run --locked -p listen-config-sdk-core --example account_recovery_replay -- --check
 ```

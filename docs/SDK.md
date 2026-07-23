@@ -1,6 +1,6 @@
 # Python and TypeScript SDKs
 
-The SDKs embed the CallPhase Rust compiler, selector, runtime, and real-time driver. They do not
+The SDKs embed the Listen Config Rust compiler, selector, runtime, and real-time driver. They do not
 open sockets, authenticate with Deepgram, buffer audio, run timers, or schedule reconnects.
 
 ## Supported runtimes
@@ -24,11 +24,11 @@ The sink returns:
 - `backpressured` from `readiness`: the command cannot be accepted without waiting.
 
 Callbacks must not block or recursively invoke the same session. A callback exception is treated
-as possibly sent because CallPhase cannot prove whether the callback transferred ownership before
+as possibly sent because Listen Config cannot prove whether the callback transferred ownership before
 failing.
 
 Call `before_audio()` immediately before each audio write. An `allowed` result is a one-chunk
-permit for the returned epoch. A blocked or reconnect result prohibits that write. CallPhase never
+permit for the returned epoch. A blocked or reconnect result prohibits that write. Listen Config never
 receives the audio bytes.
 
 ## Lifecycle

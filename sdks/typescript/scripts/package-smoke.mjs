@@ -11,7 +11,7 @@ const root = resolve(import.meta.dirname, "..");
 const native = join(root, "native", `index.${platform}.node`);
 const platformDirectory = join(root, "npm", platform);
 const platformBinary = join(platformDirectory, `index.${platform}.node`);
-const temporary = mkdtempSync(join(tmpdir(), "callphase-package-"));
+const temporary = mkdtempSync(join(tmpdir(), "listen-config-package-"));
 const application = join(temporary, "application");
 mkdirSync(application);
 cpSync(native, platformBinary);
@@ -33,9 +33,9 @@ try {
   const rootPackage = pack(".");
   writeFileSync(join(application, "package.json"), JSON.stringify({ private: true, type: "module" }));
   run(["install", "--ignore-scripts", rootPackage, platformPackage], application);
-  const cjs = spawnSync(process.execPath, ["-e", "const sdk=require('@callphase/sdk'); if(typeof sdk.Policy!=='function') process.exit(1)"], { cwd: application, stdio: "inherit" });
+  const cjs = spawnSync(process.execPath, ["-e", "const sdk=require('listen-config'); if(typeof sdk.Policy!=='function') process.exit(1)"], { cwd: application, stdio: "inherit" });
   if (cjs.status !== 0) throw new Error("CommonJS package smoke test failed");
-  const esm = spawnSync(process.execPath, ["--input-type=module", "-e", "import {Policy} from '@callphase/sdk'; if(typeof Policy!=='function') process.exit(1)"], { cwd: application, stdio: "inherit" });
+  const esm = spawnSync(process.execPath, ["--input-type=module", "-e", "import {Policy} from 'listen-config'; if(typeof Policy!=='function') process.exit(1)"], { cwd: application, stdio: "inherit" });
   if (esm.status !== 0) throw new Error("ES module package smoke test failed");
   console.log(`package smoke test passed for ${platform}`);
 } finally {

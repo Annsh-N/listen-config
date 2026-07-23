@@ -1,4 +1,4 @@
-schema_version: callphase/v1
+schema_version: listen-config/v1
 allow_experimental_profiles: true
 session:
   provider: voice_agent
@@ -17,6 +17,6 @@ vocabulary_packs:
         priority: 90
 phases:
   collect_otp:
-    profile: callphase/structured-sequence
+    profile: listen-config/structured-sequence
     vocabulary:
       add: [security code]

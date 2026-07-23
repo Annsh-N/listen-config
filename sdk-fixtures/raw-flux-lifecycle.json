@@ -1,5 +1,5 @@
 {
-  "policy_yaml": "schema_version: callphase/v1\nsession:\n  provider: raw_flux_v2\n  model: flux-general-en\n  baseline: {}\nphases:\n  verify:\n    profile: deepgram/high-reliability\nautomation:\n  events:\n    asked_code: { attributes: {} }\n  rules:\n    collect_code:\n      on: { event: asked_code }\n      select: verify\n      group: workflow\n      priority: 100\n      lifetime: persistent\n",
+  "policy_yaml": "schema_version: listen-config/v1\nsession:\n  provider: raw_flux_v2\n  model: flux-general-en\n  baseline: {}\nphases:\n  verify:\n    profile: deepgram/high-reliability\nautomation:\n  events:\n    asked_code: { attributes: {} }\n  rules:\n    collect_code:\n      on: { event: asked_code }\n      select: verify\n      group: workflow\n      priority: 100\n      lifetime: persistent\n",
   "connected": "{\"type\":\"Connected\",\"request_id\":\"fixture\",\"sequence_id\":0}",
   "expected_control_type": "Configure",
   "expected_desired_kind": "phase"

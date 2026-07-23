@@ -4,16 +4,16 @@
 use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant};
 
-use callphase_config::parse_yaml;
-use callphase_core::Compiler;
-use callphase_trigger::{
+use listen_config_schema::parse_yaml;
+use listen_config_core::Compiler;
+use listen_config_trigger::{
     ApplicationEvent, AutomationSession, CommittedTranscript, InputSequence, LanguageObservation,
     RuntimeTerm, TriggerInput, TurnSignal,
 };
 use libfuzzer_sys::fuzz_target;
 
 const POLICY: &str = r#"
-schema_version: callphase/v1
+schema_version: listen-config/v1
 session:
   provider: raw_flux_v2
   model: flux-general-multi
@@ -35,8 +35,8 @@ automation:
       lifetime: next_user_turn
 "#;
 
-fn policy() -> Arc<callphase_core::CompiledPolicy> {
-    static POLICY_VALUE: OnceLock<Arc<callphase_core::CompiledPolicy>> = OnceLock::new();
+fn policy() -> Arc<listen_config_core::CompiledPolicy> {
+    static POLICY_VALUE: OnceLock<Arc<listen_config_core::CompiledPolicy>> = OnceLock::new();
     Arc::clone(POLICY_VALUE.get_or_init(|| {
         Arc::new(
             Compiler::new()
@@ -87,7 +87,7 @@ fuzz_target!(|data: &[u8]| {
                     sequence,
                     now,
                     TriggerInput::Transcript(CommittedTranscript {
-                        speaker: callphase_core::TranscriptSpeaker::User,
+                        speaker: listen_config_core::TranscriptSpeaker::User,
                         text: "arbitrary transcript",
                     }),
                 );
@@ -98,7 +98,7 @@ fuzz_target!(|data: &[u8]| {
                     now,
                     &[
                         TriggerInput::Transcript(CommittedTranscript {
-                            speaker: callphase_core::TranscriptSpeaker::User,
+                            speaker: listen_config_core::TranscriptSpeaker::User,
                             text: "hola",
                         }),
                         TriggerInput::Language(LanguageObservation {

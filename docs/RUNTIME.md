@@ -56,7 +56,7 @@ remains unchanged.
 
 ## Provider Acknowledgements
 
-Use `callphase_deepgram::parse_control_event` to normalize relevant provider JSON, or construct a
+Use `listen_config_deepgram::parse_control_event` to normalize relevant provider JSON, or construct a
 typed `ProviderControlEvent` from an SDK. Unrelated transcript and conversation messages return
 `None` and remain application-owned.
 
@@ -67,7 +67,7 @@ rejects the pending update and leaves the previously applied target unchanged.
 
 Voice Agent initial settings are acknowledged by `SettingsApplied`, and transitions by
 `ListenUpdated`. The warning code `UPDATE_LISTEN_UNSUPPORTED_FIELDS_CHANGED` rejects the pending
-update. Other warnings do not acknowledge or reject CallPhase work. The application must wait for
+update. Other warnings do not acknowledge or reject Listen Config work. The application must wait for
 Voice Agent `Welcome` before sending the Settings message and must not send audio before
 `SettingsApplied`.
 
@@ -82,8 +82,8 @@ preserved and becomes the next action.
 
 ## Timeouts and Reconnection
 
-The default acknowledgement timeout is five seconds and must be positive. It is a CallPhase
-operational default, not a provider SLA. CallPhase does not create timers: read `deadline()` or the
+The default acknowledgement timeout is five seconds and must be positive. It is a Listen Config
+operational default, not a provider SLA. Listen Config does not create timers: read `deadline()` or the
 deadline on `SessionAction`, schedule it externally, and call `handle_timeout(id, now)`. The
 deadline is inclusive. Stale timer IDs are ignored.
 

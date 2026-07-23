@@ -4,7 +4,7 @@
 
 `RealtimeDriver` owns protocol ordering, not the socket. The host owns DNS, TLS, authentication,
 WebSocket framing, audio buffers, reconnect backoff, and the final Voice Agent Settings envelope.
-CallPhase never receives audio bytes. Each outbound chunk calls `before_audio`; an `Allowed` result
+Listen Config never receives audio bytes. Each outbound chunk calls `before_audio`; an `Allowed` result
 means any required control was accepted by the same serialized host transport first.
 
 The driver has no thread, lock, async runtime, network client, or unbounded queue. One mutable
@@ -39,12 +39,12 @@ already precedes it in the transport. If another phase wins during that interval
 reconciliation sends only the newest target after acknowledgement.
 
 Backpressure blocks `before_audio`. The default 100 ms submission budget is inclusive. Expiry
-requires reconnect rather than sending speech under a configuration CallPhase knows is stale.
+requires reconnect rather than sending speech under a configuration Listen Config knows is stale.
 
 ## Resource Limits
 
 Defaults are 1 MiB per provider text frame, 64 KiB per committed transcript, 64 KiB per control
-JSON frame, 8 KiB for CallPhase's percent-encoded Raw Flux query contribution, and 256 UTF-8 bytes
+JSON frame, 8 KiB for Listen Config's percent-encoded Raw Flux query contribution, and 256 UTF-8 bytes
 per static or runtime term. Every limit is configurable and must be nonzero.
 
 Static configurations are checked when constructing the driver. Runtime terms are checked before
@@ -63,7 +63,7 @@ configuration.
 ## Deadlines
 
 `next_deadline` returns the earliest control-submission, provider-acknowledgement, or trigger
-deadline. The host schedules only that value and calls `handle_deadline`. CallPhase uses
+deadline. The host schedules only that value and calls `handle_deadline`. Listen Config uses
 monotonic `Instant` values and creates no timer task.
 
 Manual phase, baseline, override clearing, group clearing, context, and language-lock operations
@@ -76,7 +76,7 @@ latest-wins follow-up control was submitted or backpressured.
 
 ## Measurement
 
-Microbenchmarks measure CallPhase parsing, selection, reconciliation, encoding, and submission to
+Microbenchmarks measure Listen Config parsing, selection, reconciliation, encoding, and submission to
 an in-memory sink. They exclude sink waiting, kernel writes, network RTT, and provider processing.
 Allocation checks independently prove the audio-permit and repeated latest-wins paths do not grow
 memory. Reference hardware, workloads, and percentile results belong in

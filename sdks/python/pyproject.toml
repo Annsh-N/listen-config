@@ -3,7 +3,7 @@ requires = ["maturin>=1.9,<2"]
 build-backend = "maturin"
 
 [project]
-name = "callphase"
+name = "listen-config"
 version = "0.1.0"
 description = "Low-latency Deepgram listening policy and session runtime"
 readme = "README.md"
@@ -18,5 +18,5 @@ classifiers = [
 [tool.maturin]
 manifest-path = "native/Cargo.toml"
 python-source = "python"
-module-name = "callphase._native"
+module-name = "listen_config._native"
 features = ["pyo3/extension-module"]

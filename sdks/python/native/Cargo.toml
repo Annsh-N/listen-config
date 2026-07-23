@@ -1,6 +1,6 @@
 [package]
-name = "callphase-python"
-description = "Python bindings for CallPhase"
+name = "listen-config-python"
+description = "Python bindings for Listen Config"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -13,7 +13,7 @@ name = "_native"
 crate-type = ["cdylib"]
 
 [dependencies]
-callphase-sdk-core.workspace = true
+listen-config-sdk-core.workspace = true
 pyo3 = { version = "0.29.0", features = ["abi3-py310", "extension-module"] }
 serde.workspace = true
 serde_json.workspace = true

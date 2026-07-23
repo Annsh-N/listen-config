@@ -1,5 +1,5 @@
 {
-  "name": "@callphase/sdk-darwin-x64",
+  "name": "listen-config-darwin-x64",
   "version": "0.1.0",
   "cpu": [
     "x64"

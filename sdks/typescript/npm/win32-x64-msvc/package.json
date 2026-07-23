@@ -1,5 +1,5 @@
 {
-  "name": "@callphase/sdk-win32-x64-msvc",
+  "name": "listen-config-win32-x64-msvc",
   "version": "0.1.0",
   "cpu": [
     "x64"

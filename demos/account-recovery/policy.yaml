@@ -1,4 +1,4 @@
-schema_version: callphase/v1
+schema_version: listen-config/v1
 session:
   provider: raw_flux_v2
   model: flux-general-en

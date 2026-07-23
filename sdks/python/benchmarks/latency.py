@@ -4,7 +4,7 @@ import statistics
 import time
 from pathlib import Path
 
-from callphase import Policy, Session, control_sink
+from listen_config import Policy, Session, control_sink
 
 
 fixture = json.loads((Path(__file__).parents[3] / "sdk-fixtures/raw-flux-lifecycle.json").read_text())
@@ -29,5 +29,5 @@ result = {
     "p999_us": samples[int(len(samples) * 0.999)] / 1_000,
 }
 print(json.dumps(result, sort_keys=True))
-if os.environ.get("CALLPHASE_ENFORCE_PERF") == "1":
+if os.environ.get("LISTEN_CONFIG_ENFORCE_PERF") == "1":
     assert result["p99_us"] <= 8 and result["p999_us"] <= 15, result

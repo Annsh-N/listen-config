@@ -1,6 +1,6 @@
 [package]
-name = "callphase-node"
-description = "Node.js bindings for CallPhase"
+name = "listen-config-node"
+description = "Node.js bindings for Listen Config"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -12,7 +12,7 @@ publish = false
 crate-type = ["cdylib"]
 
 [dependencies]
-callphase-sdk-core.workspace = true
+listen-config-sdk-core.workspace = true
 napi = { version = "3.4.0", default-features = false, features = ["napi8"] }
 napi-derive = "3.3.0"
 serde.workspace = true

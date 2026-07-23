@@ -1,3 +1,3 @@
-# `@callphase/sdk-darwin-x64`
+# `listen-config-darwin-x64`
 
-This is the **x86_64-apple-darwin** binary for `@callphase/sdk`
+This is the **x86_64-apple-darwin** binary for `listen-config`

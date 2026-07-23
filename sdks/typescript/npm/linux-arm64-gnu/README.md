@@ -1,3 +1,3 @@
-# `@callphase/sdk-linux-arm64-gnu`
+# `listen-config-linux-arm64-gnu`
 
-This is the **aarch64-unknown-linux-gnu** binary for `@callphase/sdk`
+This is the **aarch64-unknown-linux-gnu** binary for `listen-config`

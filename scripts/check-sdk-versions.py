@@ -17,4 +17,4 @@ for manifest in sorted((root / "sdks/typescript/npm").glob("*/package.json")):
     actual[f"node:{manifest.parent.name}"] = json.loads(manifest.read_text())["version"]
 if len(set(actual.values())) != 1:
     raise SystemExit(f"SDK versions differ: {actual}")
-print(f"CallPhase versions are synchronized at {expected}")
+print(f"Listen Config versions are synchronized at {expected}")

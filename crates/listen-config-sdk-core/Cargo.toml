@@ -1,0 +1,25 @@
+[package]
+name = "listen-config-sdk-core"
+description = "Stable owned facade for Listen Config language SDKs"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+listen-config-schema = { version = "0.1.0", path = "../listen-config-schema" }
+listen-config-core.workspace = true
+listen-config-driver.workspace = true
+listen-config-runtime.workspace = true
+listen-config-trigger.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+criterion = "0.7.0"
+
+[[bench]]
+name = "sdk"
+harness = false

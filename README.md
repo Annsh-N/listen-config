@@ -1,6 +1,6 @@
-# CallPhase
+# Listen Config
 
-CallPhase is a low-latency control plane for Deepgram listening configuration in voice agents.
+Listen Config is a low-latency control plane for Deepgram listening configuration in voice agents.
 It turns workflow events, committed transcripts, and runtime vocabulary into ordered Flux or
 Voice Agent updates before the next relevant audio.
 
@@ -8,7 +8,7 @@ A voice agent moves between tasks such as open conversation, account-number coll
 verification, product selection, and multilingual support. Those tasks need different endpointing,
 keyterms, and language hints. Hand-building each provider message leaves the application responsible
 for inheritance, validation, acknowledgement tracking, update ordering, reconnect recovery, and
-concurrent phase changes. CallPhase provides that state machine as a synchronous Rust engine.
+concurrent phase changes. Listen Config provides that state machine as a synchronous Rust engine.
 
 - **Before the caller answers:** application events select the listening phase early.
 - **Latest wins:** rapid workflow changes retain one desired target rather than a message queue.
@@ -20,7 +20,7 @@ concurrent phase changes. CallPhase provides that state machine as a synchronous
   request-history growth.
 - **One engine:** Rust, Python, and TypeScript surfaces use the same compiler and runtime.
 
-CallPhase is not affiliated with Deepgram. The host application continues to own Deepgram
+Listen Config is not affiliated with Deepgram. The host application continues to own Deepgram
 authentication, WebSockets, audio, LLM configuration, TTS, and reconnect scheduling.
 
 ## Replay The System
@@ -29,7 +29,7 @@ The account-recovery demo needs no API key or network connection. It replays a c
 trace through the real compiler, trigger engine, runtime, and driver:
 
 ```sh
-cargo run --locked -p callphase-sdk-core --example account_recovery_replay
+cargo run --locked -p listen-config-sdk-core --example account_recovery_replay
 ```
 
 The important section of the replay looks like this:
@@ -47,7 +47,7 @@ The important section of the replay looks like this:
 
 The account-number update is already accepted by the ordered writer. Postal code and verification
 code arrive while it awaits acknowledgement, but they do not create a queue. When Deepgram
-acknowledges the first update, CallPhase skips the obsolete postal-code target and sends only the
+acknowledges the first update, Listen Config skips the obsolete postal-code target and sends only the
 newest verification-code configuration.
 
 The same replay later activates customer-specific merchant names that were loaded while inactive,
@@ -57,7 +57,7 @@ The source trace, policy, and expected state-machine output are under
 [`demos/account-recovery`](demos/account-recovery). CI verifies the recording:
 
 ```sh
-cargo run --locked -p callphase-sdk-core --example account_recovery_replay -- --check
+cargo run --locked -p listen-config-sdk-core --example account_recovery_replay -- --check
 ```
 
 ## System Boundary
@@ -77,7 +77,7 @@ flowchart LR
     P --> W
 ```
 
-CallPhase owns five dynamically controlled listening fields:
+Listen Config owns five dynamically controlled listening fields:
 
 ```text
 eot_threshold
@@ -87,7 +87,7 @@ keyterms
 language_hints
 ```
 
-The host gives CallPhase serialized workflow and provider events. CallPhase returns query
+The host gives Listen Config serialized workflow and provider events. Listen Config returns query
 parameters, control messages, deadlines, and one-chunk audio permits. It never receives audio
 bytes and never waits on a socket.
 
@@ -96,7 +96,7 @@ bytes and never waits on a socket.
 A versioned policy declares reusable profiles and the application events that select them:
 
 ```yaml
-schema_version: callphase/v1
+schema_version: listen-config/v1
 session:
   provider: raw_flux_v2
   model: flux-general-en
@@ -140,7 +140,7 @@ runtime context slots. Compilation returns all independent diagnostics and field
 
 ## Measured Overhead
 
-Measurements below were recorded on an Apple M2 Pro using release builds. They measure CallPhase
+Measurements below were recorded on an Apple M2 Pro using release builds. They measure Listen Config
 work only and exclude socket waiting, network round-trip time, and Deepgram processing.
 
 | Workload | Measured result |
@@ -183,13 +183,13 @@ The workspace separates policy, protocol, state, and transport responsibilities:
 
 | Crate | Responsibility |
 |---|---|
-| `callphase-core` | Canonical policy types, deterministic resolution, validation, provenance |
-| `callphase-config` | YAML/JSON parsing and the committed versioned JSON Schema |
-| `callphase-deepgram` | Borrowed and owned Raw Flux and Voice Agent wire artifacts |
-| `callphase-runtime` | Desired, pending, and applied state reconciliation |
-| `callphase-trigger` | Event/transcript selection, lifetimes, context, language locking |
-| `callphase-driver` | Handshake ordering, control barriers, limits, unified deadlines |
-| `callphase-sdk-core` | Stable owned boundary used by Python and TypeScript |
+| `listen-config-core` | Canonical policy types, deterministic resolution, validation, provenance |
+| `listen-config-schema` | YAML/JSON parsing and the committed versioned JSON Schema |
+| `listen-config-deepgram` | Borrowed and owned Raw Flux and Voice Agent wire artifacts |
+| `listen-config-runtime` | Desired, pending, and applied state reconciliation |
+| `listen-config-trigger` | Event/transcript selection, lifetimes, context, language locking |
+| `listen-config-driver` | Handshake ordering, control barriers, limits, unified deadlines |
+| `listen-config-sdk-core` | Stable owned boundary used by Python and TypeScript |
 
 Detailed references:
 
@@ -217,5 +217,5 @@ sequences, latest-wins behavior, acknowledgement and reconnect races, malformed 
 backpressure, bounded generated storage, adapter fragmentation, allocation behavior, and
 10,000-session pressure harnesses. Scheduled live canaries are credential-gated.
 
-CallPhase is currently a `0.1.0` pre-release. It is licensed under either Apache-2.0 or MIT, at
+Listen Config is currently a `0.1.0` pre-release. It is licensed under either Apache-2.0 or MIT, at
 your option.

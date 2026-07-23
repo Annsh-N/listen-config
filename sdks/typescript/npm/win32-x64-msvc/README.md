@@ -1,3 +1,3 @@
-# `@callphase/sdk-win32-x64-msvc`
+# `listen-config-win32-x64-msvc`
 
-This is the **x86_64-pc-windows-msvc** binary for `@callphase/sdk`
+This is the **x86_64-pc-windows-msvc** binary for `listen-config`

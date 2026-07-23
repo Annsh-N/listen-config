@@ -1,5 +1,5 @@
 {
-  "name": "@callphase/sdk-linux-x64-musl",
+  "name": "listen-config-linux-x64-musl",
   "version": "0.1.0",
   "cpu": [
     "x64"

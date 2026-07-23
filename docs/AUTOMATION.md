@@ -2,7 +2,7 @@
 
 ## Timing Contract
 
-CallPhase changes future listening behavior. A Deepgram update does not reprocess audio that was
+Listen Config changes future listening behavior. A Deepgram update does not reprocess audio that was
 already transcribed. The best trigger is therefore an application event emitted before the agent
 asks its question. Assistant transcript rules can run while synthesized speech is playing. User
 transcript rules affect the following exchange only.
@@ -24,7 +24,7 @@ current target. Equivalent configurations do not conflict.
 - `duration_ms`: until the host delivers the returned deadline.
 
 `before_next_user_turn` activation is immediate while the user is idle. If the user is already
-speaking, CallPhase retains one deferred latest-wins candidate for the group and activates it at
+speaking, Listen Config retains one deferred latest-wins candidate for the group and activates it at
 the committed turn boundary. A deferred duration starts when that activation occurs, not when the
 rule first matched.
 
@@ -54,10 +54,10 @@ selection state changes.
 
 ## Platform Mappings
 
-CallPhase requires ownership of the Deepgram connection. These are signal mappings, not network
+Listen Config requires ownership of the Deepgram connection. These are signal mappings, not network
 adapters:
 
-| Application | CallPhase input |
+| Application | Listen Config input |
 |---|---|
 | Raw Flux | `StartOfTurn`, `EndOfTurn`, transcript, and `languages` through `process_provider_signal` |
 | Deepgram Voice Agent | `UserStartedSpeaking` and `ConversationText` through `process_provider_signal` |
@@ -70,11 +70,11 @@ workflow concepts remain useful when a custom media or transcriber service owns 
 
 ### Vapi Custom Transcriber
 
-The custom-transcriber server is the CallPhase host. On Vapi's `start` message, create the
+The custom-transcriber server is the Listen Config host. On Vapi's `start` message, create the
 Deepgram connection and one `AutomationSession`. Feed Deepgram JSON through `parse_inbound`, then
 send control events to the runtime and signal events to `process_provider_signal`. Return only
 committed Deepgram turns to Vapi as `transcriber-response` messages with
-`transcriptType: "final"`; partial responses must not enter CallPhase transcript rules.
+`transcriptType: "final"`; partial responses must not enter Listen Config transcript rules.
 
 Map Vapi tool execution into a declared application event before asking the next question. Map a
 tool result into one event with typed success and tool-name attributes, and replace relevant

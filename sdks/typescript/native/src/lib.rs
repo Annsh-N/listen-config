@@ -3,7 +3,7 @@
 use std::sync::{Mutex, MutexGuard, TryLockError};
 use std::time::Duration;
 
-use callphase_sdk_core::{
+use listen_config_sdk_core::{
     SdkAttributeValue, SdkControlCommand, SdkControlSink, SdkError, SdkEventAttribute, SdkPolicy,
     SdkRuntimeTerm, SdkSession, SdkSessionOptions, SdkSinkReadiness, SdkSpeaker,
     SdkSubmissionResult, SdkTransportFailureKind, SdkTurnSignal,

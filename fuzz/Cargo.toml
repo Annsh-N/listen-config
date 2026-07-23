@@ -1,5 +1,5 @@
 [package]
-name = "callphase-fuzz"
+name = "listen-config-fuzz"
 version = "0.0.0"
 publish = false
 edition = "2024"
@@ -8,12 +8,12 @@ edition = "2024"
 cargo-fuzz = true
 
 [dependencies]
-callphase-config = { version = "0.1.0", path = "../crates/callphase-config" }
-callphase-core = { version = "0.1.0", path = "../crates/callphase-core" }
-callphase-deepgram = { version = "0.1.0", path = "../crates/callphase-deepgram" }
-callphase-driver = { version = "0.1.0", path = "../crates/callphase-driver" }
-callphase-runtime = { version = "0.1.0", path = "../crates/callphase-runtime" }
-callphase-trigger = { version = "0.1.0", path = "../crates/callphase-trigger" }
+listen-config-schema = { version = "0.1.0", path = "../crates/listen-config-schema" }
+listen-config-core = { version = "0.1.0", path = "../crates/listen-config-core" }
+listen-config-deepgram = { version = "0.1.0", path = "../crates/listen-config-deepgram" }
+listen-config-driver = { version = "0.1.0", path = "../crates/listen-config-driver" }
+listen-config-runtime = { version = "0.1.0", path = "../crates/listen-config-runtime" }
+listen-config-trigger = { version = "0.1.0", path = "../crates/listen-config-trigger" }
 libfuzzer-sys = "0.4"
 
 [[bin]]

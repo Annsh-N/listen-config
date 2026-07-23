@@ -6,7 +6,7 @@ A policy declares one provider (`raw_flux_v2` or `voice_agent`) and one Flux mod
 The baseline is the complete listening state to use outside named phases and the state
 from which every phase is compiled.
 
-CallPhase emits only listen-related initial configuration. Raw Flux receives query
+Listen Config emits only listen-related initial configuration. Raw Flux receives query
 pairs for `/v2/listen`; Voice Agent receives an `agent.listen` value to insert into the
 application's combined `Settings` message.
 
@@ -25,9 +25,9 @@ Experimental profiles require `allow_experimental_profiles: true`:
 
 | Profile | EOT | Timeout ms |
 |---|---:|---:|
-| `callphase/short-value` | 0.7 | 3500 |
-| `callphase/pause-tolerant` | 0.7 | 10000 |
-| `callphase/structured-sequence` | 0.85 | 8000 |
+| `listen-config/short-value` | 0.7 | 3500 |
+| `listen-config/pause-tolerant` | 0.7 | 10000 |
+| `listen-config/structured-sequence` | 0.85 | 8000 |
 
 Custom profile IDs use lowercase letters, digits, `_`, and `-`. A custom profile can
 extend one profile. Multiple inheritance is deliberately unsupported.
@@ -37,7 +37,7 @@ Official values are pinned from Deepgram's
 guide, verified July 21, 2026. Wire behavior is pinned from the
 [Flux Configure](https://developers.deepgram.com/docs/flux/configure) and
 [Voice Agent UpdateListen](https://developers.deepgram.com/docs/voice-agent-update-listen)
-references on the same date. Experimental profiles are CallPhase policy choices, not
+references on the same date. Experimental profiles are Listen Config policy choices, not
 Deepgram recommendations; their rationale is retained in field provenance.
 
 ## Overrides
@@ -53,7 +53,7 @@ Vocabulary declarations can merge with, replace, or clear existing terms. `use_p
 loads reusable packs; `add` and `remove` modify the result. Detailed terms accept a
 priority from 0 through 100, defaulting to 50.
 
-CallPhase trims terms, normalizes them to Unicode NFC, rejects controls, preserves case,
+Listen Config trims terms, normalizes them to Unicode NFC, rejects controls, preserves case,
 deduplicates exact normalized values, and orders by descending priority then lexical
 value. More than 100 terms is an error unless `truncate_lowest_priority` is explicit.
 The 500-token check is reported as an estimate because Deepgram does not publish its
@@ -84,7 +84,7 @@ Provenance distinguishes provider defaults, profiles, session declarations, and 
 declarations. Evidence is classified as:
 
 - `official`: a Deepgram documentation URL and verification date;
-- `experimental`: a CallPhase rationale plus the supporting documentation URLs;
+- `experimental`: a Listen Config rationale plus the supporting documentation URLs;
 - `custom`: an application-authored profile, override, vocabulary, or language policy.
 
 Provider-default provenance has no separate evidence object because the source itself is

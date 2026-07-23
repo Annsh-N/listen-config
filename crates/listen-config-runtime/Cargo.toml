@@ -1,0 +1,29 @@
+[package]
+name = "listen-config-runtime"
+description = "Synchronous desired-state runtime for Listen Config sessions"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+listen-config-core.workspace = true
+listen-config-deepgram.workspace = true
+language-tags = "0.3.2"
+thiserror.workspace = true
+unicode-normalization = "0.1.25"
+
+[dev-dependencies]
+criterion = "0.7.0"
+dhat = "0.3.3"
+proptest = "1.9.0"
+serde_json.workspace = true
+
+[[bench]]
+name = "runtime"
+harness = false
+
+[[bench]]
+name = "allocations"
+harness = false

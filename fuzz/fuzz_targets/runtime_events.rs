@@ -4,11 +4,11 @@
 use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant};
 
-use callphase_core::{CompiledPolicy, Compiler, Model, PhaseBuilder, PolicyBuilder, ProviderKind};
-use callphase_deepgram::{
+use listen_config_core::{CompiledPolicy, Compiler, Model, PhaseBuilder, PolicyBuilder, ProviderKind};
+use listen_config_deepgram::{
     ProviderControlEvent, RawFluxConfigureFailure, RawFluxConfigureSuccess, RawFluxThresholdState,
 };
-use callphase_runtime::{
+use listen_config_runtime::{
     ListenTarget, RuntimeOptions, RuntimeSession, Startup, TransportFailure, TransportFailureKind,
 };
 use libfuzzer_sys::fuzz_target;
@@ -23,7 +23,7 @@ fn policy() -> Arc<CompiledPolicy> {
                         .allow_experimental_profiles(true)
                         .phase(
                             "a",
-                            PhaseBuilder::new().profile("callphase/short-value").build(),
+                            PhaseBuilder::new().profile("listen-config/short-value").build(),
                         )
                         .phase(
                             "b",

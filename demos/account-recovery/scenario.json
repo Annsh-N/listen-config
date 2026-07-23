@@ -98,7 +98,7 @@
     },
     {
       "action": "before_audio",
-      "note": "The fraud-review control is ordered before the next audio chunk without CallPhase receiving or copying audio.",
+      "note": "The fraud-review control is ordered before the next audio chunk without Listen Config receiving or copying audio.",
       "expect_status": "awaiting_acknowledgement",
       "expect_applied": "collect_code",
       "expect_desired": "generated",

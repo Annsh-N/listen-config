@@ -5,7 +5,7 @@ import resource
 import sys
 from pathlib import Path
 
-from callphase import Policy, Session, control_sink
+from listen_config import Policy, Session, control_sink
 
 
 def rss_bytes() -> int:
@@ -21,18 +21,18 @@ policy = Policy.from_yaml(fixture["policy_yaml"])
 sink = control_sink(lambda _: True)
 gc.collect()
 before = rss_bytes()
-sessions = [Session(policy, sink) for _ in range(int(os.environ.get("CALLPHASE_MEMORY_SESSIONS", "10000")))]
+sessions = [Session(policy, sink) for _ in range(int(os.environ.get("LISTEN_CONFIG_MEMORY_SESSIONS", "10000")))]
 gc.collect()
 incremental = rss_bytes() - before
 for _ in range(10_000): sessions[0].application_event("asked_code")
 gc.collect()
 warm = rss_bytes()
-for _ in range(int(os.environ.get("CALLPHASE_MEMORY_REQUESTS", "100000"))):
+for _ in range(int(os.environ.get("LISTEN_CONFIG_MEMORY_REQUESTS", "100000"))):
     sessions[0].application_event("asked_code")
 gc.collect()
 retained_growth = max(0, rss_bytes() - warm)
 result = {"sessions": len(sessions), "incremental_rss_bytes": incremental, "bytes_per_session": incremental / len(sessions), "retained_request_growth_bytes": retained_growth}
 print(json.dumps(result, sort_keys=True))
-if os.environ.get("CALLPHASE_ENFORCE_MEMORY") == "1":
+if os.environ.get("LISTEN_CONFIG_ENFORCE_MEMORY") == "1":
     assert incremental <= 512 * 1024 * 1024, result
     assert retained_growth <= 8 * 1024 * 1024, result

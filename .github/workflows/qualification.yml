@@ -17,14 +17,14 @@ jobs:
         with:
           toolchain: 1.97.1
       - name: 10,000-session pressure test
-        run: cargo test --locked -p callphase-driver --test pressure --release -- --ignored
+        run: cargo test --locked -p listen-config-driver --test pressure --release -- --ignored
         env:
-          CALLPHASE_STRESS_SESSIONS: "10000"
-          CALLPHASE_STRESS_SECONDS: "60"
+          LISTEN_CONFIG_STRESS_SESSIONS: "10000"
+          LISTEN_CONFIG_STRESS_SECONDS: "60"
       - name: Allocation and memory gates
         run: |
-          cargo bench --locked -p callphase-driver --bench allocations
-          cargo bench --locked -p callphase-driver --bench memory
+          cargo bench --locked -p listen-config-driver --bench allocations
+          cargo bench --locked -p listen-config-driver --bench memory
 
   instruction-regression:
     if: github.event_name == 'pull_request'
@@ -42,7 +42,7 @@ jobs:
           sudo apt-get install -y valgrind
       - name: Measure base instructions
         run: |
-          if cargo build --locked -p callphase-driver --release --example instruction_probe; then
+          if cargo build --locked -p listen-config-driver --release --example instruction_probe; then
             valgrind --tool=callgrind --callgrind-out-file=/tmp/base.callgrind \
               target/release/examples/instruction_probe
           else
@@ -53,7 +53,7 @@ jobs:
           ref: ${{ github.event.pull_request.head.sha }}
       - name: Measure proposed instructions
         run: |
-          cargo build --locked -p callphase-driver --release --example instruction_probe
+          cargo build --locked -p listen-config-driver --release --example instruction_probe
           valgrind --tool=callgrind --callgrind-out-file=/tmp/current.callgrind \
             target/release/examples/instruction_probe
       - name: Enforce five-percent instruction regression limit
@@ -80,53 +80,53 @@ jobs:
 
   weekly-soak:
     if: github.event.schedule == '43 6 * * 0'
-    runs-on: [self-hosted, linux, callphase-reference]
+    runs-on: [self-hosted, linux, listen-config-reference]
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@master
         with:
           toolchain: 1.97.1
       - name: 24-hour 10,000-session soak
-        run: cargo test --locked -p callphase-driver --test pressure --release -- --ignored
+        run: cargo test --locked -p listen-config-driver --test pressure --release -- --ignored
         env:
-          CALLPHASE_STRESS_SESSIONS: "10000"
-          CALLPHASE_STRESS_SECONDS: "86400"
+          LISTEN_CONFIG_STRESS_SESSIONS: "10000"
+          LISTEN_CONFIG_STRESS_SECONDS: "86400"
 
   reference-performance:
     if: github.event.schedule == '17 7 * * *' || github.event_name == 'workflow_dispatch'
-    runs-on: [self-hosted, linux, callphase-reference]
+    runs-on: [self-hosted, linux, listen-config-reference]
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@master
         with:
           toolchain: 1.97.1
       - name: Enforce reference latency targets
-        run: cargo test --locked -p callphase-driver --test pressure --release -- --ignored
+        run: cargo test --locked -p listen-config-driver --test pressure --release -- --ignored
         env:
-          CALLPHASE_STRESS_SESSIONS: "10000"
-          CALLPHASE_STRESS_SECONDS: "60"
-          CALLPHASE_ENFORCE_SLOS: "1"
+          LISTEN_CONFIG_STRESS_SESSIONS: "10000"
+          LISTEN_CONFIG_STRESS_SECONDS: "60"
+          LISTEN_CONFIG_ENFORCE_SLOS: "1"
       - name: Enforce five-percent instruction regression limit
         run: |
-          cargo build --locked -p callphase-driver --release --example instruction_probe
+          cargo build --locked -p listen-config-driver --release --example instruction_probe
           valgrind --tool=callgrind --callgrind-out-file=/tmp/current.callgrind \
             target/release/examples/instruction_probe
           scripts/check-callgrind-regression.sh \
-            /tmp/current.callgrind "$RUNNER_TOOL_CACHE/callphase/instructions.callgrind"
+            /tmp/current.callgrind "$RUNNER_TOOL_CACHE/listen-config/instructions.callgrind"
       - name: Build Python SDK
         run: |
-          python3 -m venv /tmp/callphase-sdk
-          /tmp/callphase-sdk/bin/pip install "maturin>=1.9,<2"
-          /tmp/callphase-sdk/bin/maturin build --release --manifest-path sdks/python/native/Cargo.toml --out /tmp/callphase-wheels
-          /tmp/callphase-sdk/bin/pip install /tmp/callphase-wheels/*.whl
+          python3 -m venv /tmp/listen-config-sdk
+          /tmp/listen-config-sdk/bin/pip install "maturin>=1.9,<2"
+          /tmp/listen-config-sdk/bin/maturin build --release --manifest-path sdks/python/native/Cargo.toml --out /tmp/listen-config-wheels
+          /tmp/listen-config-sdk/bin/pip install /tmp/listen-config-wheels/*.whl
       - name: Enforce Python binding latency
         run: |
-          /tmp/callphase-sdk/bin/python sdks/python/benchmarks/latency.py
-          /tmp/callphase-sdk/bin/python sdks/python/benchmarks/memory.py
+          /tmp/listen-config-sdk/bin/python sdks/python/benchmarks/latency.py
+          /tmp/listen-config-sdk/bin/python sdks/python/benchmarks/memory.py
         env:
-          CALLPHASE_ENFORCE_PERF: "1"
-          CALLPHASE_ENFORCE_MEMORY: "1"
-          CALLPHASE_MEMORY_REQUESTS: "1000000"
+          LISTEN_CONFIG_ENFORCE_PERF: "1"
+          LISTEN_CONFIG_ENFORCE_MEMORY: "1"
+          LISTEN_CONFIG_MEMORY_REQUESTS: "1000000"
       - uses: actions/setup-node@v4
         with:
           node-version: 24
@@ -138,9 +138,9 @@ jobs:
           npm exec tsx benchmarks/latency.ts
           node --expose-gc --import tsx benchmarks/memory.ts
         env:
-          CALLPHASE_ENFORCE_PERF: "1"
-          CALLPHASE_ENFORCE_MEMORY: "1"
-          CALLPHASE_MEMORY_REQUESTS: "1000000"
+          LISTEN_CONFIG_ENFORCE_PERF: "1"
+          LISTEN_CONFIG_ENFORCE_MEMORY: "1"
+          LISTEN_CONFIG_MEMORY_REQUESTS: "1000000"
 
   live-canary:
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
@@ -157,7 +157,7 @@ jobs:
         if: env.DEEPGRAM_API_KEY != ''
         run: |
           for attempt in 1 2 3; do
-            cargo run --locked -p callphase-driver --example deepgram_canary -- raw_flux && exit 0
+            cargo run --locked -p listen-config-driver --example deepgram_canary -- raw_flux && exit 0
             sleep 30
           done
           exit 1
@@ -165,7 +165,7 @@ jobs:
         if: env.DEEPGRAM_API_KEY != '' && env.DEEPGRAM_VOICE_SETTINGS_JSON != ''
         run: |
           for attempt in 1 2 3; do
-            cargo run --locked -p callphase-driver --example deepgram_canary -- voice_agent && exit 0
+            cargo run --locked -p listen-config-driver --example deepgram_canary -- voice_agent && exit 0
             sleep 30
           done
           exit 1

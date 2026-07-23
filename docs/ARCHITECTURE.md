@@ -2,7 +2,7 @@
 
 ## Boundary
 
-CallPhase owns the desired state of Deepgram's phase-configurable listening fields:
+Listen Config owns the desired state of Deepgram's phase-configurable listening fields:
 
 ```text
 eot_threshold
@@ -92,4 +92,4 @@ It retains no audio and has no network or async-runtime dependency.
 
 Deepgram limits and protocol behavior live in a dated capability snapshot rather than
 the public schema. A future snapshot can add a documented operation such as clearing
-eager EOT without changing `callphase/v1` declarations.
+eager EOT without changing `listen-config/v1` declarations.

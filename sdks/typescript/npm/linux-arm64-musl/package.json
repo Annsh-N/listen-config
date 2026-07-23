@@ -1,5 +1,5 @@
 {
-  "name": "@callphase/sdk-linux-arm64-musl",
+  "name": "listen-config-linux-arm64-musl",
   "version": "0.1.0",
   "cpu": [
     "arm64"

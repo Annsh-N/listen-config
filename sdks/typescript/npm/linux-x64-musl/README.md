@@ -1,3 +1,3 @@
-# `@callphase/sdk-linux-x64-musl`
+# `listen-config-linux-x64-musl`
 
-This is the **x86_64-unknown-linux-musl** binary for `@callphase/sdk`
+This is the **x86_64-unknown-linux-musl** binary for `listen-config`

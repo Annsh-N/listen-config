@@ -23,7 +23,7 @@ jobs:
       - run: cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
       - run: cargo test --locked --workspace --all-features
       - name: Verify account recovery demo recording
-        run: cargo run --locked -p callphase-sdk-core --example account_recovery_replay -- --check
+        run: cargo run --locked -p listen-config-sdk-core --example account_recovery_replay -- --check
       - run: cargo check --locked --manifest-path fuzz/Cargo.toml --all-targets
       - run: cargo doc --locked --workspace --all-features --no-deps
         env:
@@ -31,7 +31,7 @@ jobs:
       - name: Verify generated schema
         shell: bash
         run: |
-          cargo run --locked -p callphase-config --bin generate-schema -- schemas/callphase-policy-v1.schema.json.generated
-          diff -u schemas/callphase-policy-v1.schema.json schemas/callphase-policy-v1.schema.json.generated
+          cargo run --locked -p listen-config-schema --bin generate-schema -- schemas/listen-config-policy-v1.schema.json.generated
+          diff -u schemas/listen-config-policy-v1.schema.json schemas/listen-config-policy-v1.schema.json.generated
       - run: cargo audit
       - run: cargo deny check

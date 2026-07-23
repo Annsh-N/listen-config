@@ -18,10 +18,10 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c3d036a3c4ab069c7b410a2ce876bd74808d2d0888a82667669f8e783a898bf1"
 
 [[package]]
-name = "callphase-config"
+name = "listen-config-schema"
 version = "0.1.0"
 dependencies = [
- "callphase-core",
+ "listen-config-core",
  "schemars",
  "serde_json",
  "thiserror",
@@ -29,7 +29,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "callphase-core"
+name = "listen-config-core"
 version = "0.1.0"
 dependencies = [
  "language-tags",
@@ -43,59 +43,59 @@ dependencies = [
 ]
 
 [[package]]
-name = "callphase-deepgram"
+name = "listen-config-deepgram"
 version = "0.1.0"
 dependencies = [
- "callphase-core",
+ "listen-config-core",
  "serde",
  "serde_json",
  "thiserror",
 ]
 
 [[package]]
-name = "callphase-driver"
+name = "listen-config-driver"
 version = "0.1.0"
 dependencies = [
- "callphase-core",
- "callphase-deepgram",
- "callphase-runtime",
- "callphase-trigger",
+ "listen-config-core",
+ "listen-config-deepgram",
+ "listen-config-runtime",
+ "listen-config-trigger",
  "serde_json",
  "thiserror",
 ]
 
 [[package]]
-name = "callphase-fuzz"
+name = "listen-config-fuzz"
 version = "0.0.0"
 dependencies = [
- "callphase-config",
- "callphase-core",
- "callphase-deepgram",
- "callphase-driver",
- "callphase-runtime",
- "callphase-trigger",
+ "listen-config-schema",
+ "listen-config-core",
+ "listen-config-deepgram",
+ "listen-config-driver",
+ "listen-config-runtime",
+ "listen-config-trigger",
  "libfuzzer-sys",
 ]
 
 [[package]]
-name = "callphase-runtime"
+name = "listen-config-runtime"
 version = "0.1.0"
 dependencies = [
- "callphase-core",
- "callphase-deepgram",
+ "listen-config-core",
+ "listen-config-deepgram",
  "language-tags",
  "thiserror",
  "unicode-normalization",
 ]
 
 [[package]]
-name = "callphase-trigger"
+name = "listen-config-trigger"
 version = "0.1.0"
 dependencies = [
  "aho-corasick",
- "callphase-core",
- "callphase-deepgram",
- "callphase-runtime",
+ "listen-config-core",
+ "listen-config-deepgram",
+ "listen-config-runtime",
  "language-tags",
  "regex",
  "thiserror",

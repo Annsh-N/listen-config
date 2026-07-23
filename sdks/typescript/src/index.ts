@@ -23,7 +23,7 @@ export interface SessionOptions {
   readonly max_runtime_term_bytes?: number;
 }
 export type ConnectionPlan =
-  | { readonly kind: "raw_flux_v2"; readonly epoch: bigint; readonly transition_id: bigint; readonly query_pairs: ReadonlyArray<{name: string; value: string}>; readonly callphase_query_bytes: number }
+  | { readonly kind: "raw_flux_v2"; readonly epoch: bigint; readonly transition_id: bigint; readonly query_pairs: ReadonlyArray<{name: string; value: string}>; readonly listen_config_query_bytes: number }
   | { readonly kind: "voice_agent"; readonly epoch: bigint };
 export type AudioGate =
   | { readonly status: "allowed"; readonly epoch: bigint }
@@ -57,19 +57,19 @@ interface NativeModule {
   NativeSession: new(policy: NativePolicy, options?: string) => NativeSession;
 }
 
-export class CallPhaseError extends Error {
-  constructor(readonly code: string, message: string, readonly diagnostics: readonly JsonObject[] = []) { super(message); this.name = "CallPhaseError"; }
+export class ListenConfigError extends Error {
+  constructor(readonly code: string, message: string, readonly diagnostics: readonly JsonObject[] = []) { super(message); this.name = "ListenConfigError"; }
 }
 
-export class PolicyParseError extends CallPhaseError {}
-export class PolicyCompilationError extends CallPhaseError {}
-export class SessionStateError extends CallPhaseError {}
-export class ControlSubmissionError extends CallPhaseError {}
-export class ProviderMessageError extends CallPhaseError {}
-export class LimitExceededError extends CallPhaseError {}
-export class ReentrantCallError extends CallPhaseError {}
+export class PolicyParseError extends ListenConfigError {}
+export class PolicyCompilationError extends ListenConfigError {}
+export class SessionStateError extends ListenConfigError {}
+export class ControlSubmissionError extends ListenConfigError {}
+export class ProviderMessageError extends ListenConfigError {}
+export class LimitExceededError extends ListenConfigError {}
+export class ReentrantCallError extends ListenConfigError {}
 
-function translatedError(error: unknown): CallPhaseError {
+function translatedError(error: unknown): ListenConfigError {
   const message = error instanceof Error ? error.message : String(error);
   try {
     const detail = JSON.parse(message) as {code: string; message: string; diagnostics?: JsonObject[]};
@@ -82,7 +82,7 @@ function translatedError(error: unknown): CallPhaseError {
       : SessionStateError;
     return new ErrorType(detail.code, detail.message, detail.diagnostics ?? []);
   } catch {
-    return new CallPhaseError("NATIVE_ERROR", message);
+    return new ListenConfigError("NATIVE_ERROR", message);
   }
 }
 

@@ -270,139 +270,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "fc652a48c352aef3ea3aed32080501cf3ef6ed5da78602a020c991775b0aff04"
 
 [[package]]
-name = "callphase-config"
-version = "0.1.0"
-dependencies = [
- "callphase-core",
- "schemars",
- "serde_json",
- "thiserror",
- "yaml_serde",
-]
-
-[[package]]
-name = "callphase-core"
-version = "0.1.0"
-dependencies = [
- "criterion",
- "dhat",
- "language-tags",
- "proptest",
- "regex",
- "schemars",
- "serde",
- "serde_json",
- "unicode-casefold",
- "unicode-normalization",
- "unicode-segmentation",
-]
-
-[[package]]
-name = "callphase-deepgram"
-version = "0.1.0"
-dependencies = [
- "callphase-core",
- "criterion",
- "serde",
- "serde_json",
- "thiserror",
-]
-
-[[package]]
-name = "callphase-driver"
-version = "0.1.0"
-dependencies = [
- "async-std",
- "async-tungstenite",
- "callphase-config",
- "callphase-core",
- "callphase-deepgram",
- "callphase-runtime",
- "callphase-trigger",
- "criterion",
- "dhat",
- "futures-util",
- "proptest",
- "serde_json",
- "thiserror",
- "tokio",
- "tokio-tungstenite",
- "url",
-]
-
-[[package]]
-name = "callphase-node"
-version = "0.1.0"
-dependencies = [
- "callphase-sdk-core",
- "napi",
- "napi-build",
- "napi-derive",
- "serde",
- "serde_json",
-]
-
-[[package]]
-name = "callphase-python"
-version = "0.1.0"
-dependencies = [
- "callphase-sdk-core",
- "pyo3",
- "serde",
- "serde_json",
-]
-
-[[package]]
-name = "callphase-runtime"
-version = "0.1.0"
-dependencies = [
- "callphase-core",
- "callphase-deepgram",
- "criterion",
- "dhat",
- "language-tags",
- "proptest",
- "serde_json",
- "thiserror",
- "unicode-normalization",
-]
-
-[[package]]
-name = "callphase-sdk-core"
-version = "0.1.0"
-dependencies = [
- "callphase-config",
- "callphase-core",
- "callphase-driver",
- "callphase-runtime",
- "callphase-trigger",
- "criterion",
- "serde",
- "serde_json",
- "thiserror",
-]
-
-[[package]]
-name = "callphase-trigger"
-version = "0.1.0"
-dependencies = [
- "aho-corasick",
- "callphase-config",
- "callphase-core",
- "callphase-deepgram",
- "callphase-runtime",
- "criterion",
- "dhat",
- "language-tags",
- "proptest",
- "regex",
- "serde_json",
- "thiserror",
- "unicode-casefold",
- "unicode-normalization",
-]
-
-[[package]]
 name = "cast"
 version = "0.3.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1159,6 +1026,139 @@ name = "linux-raw-sys"
 version = "0.12.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "32a66949e030da00e8c7d4434b251670a91556f4144941d37452769c25d58a53"
+
+[[package]]
+name = "listen-config-core"
+version = "0.1.0"
+dependencies = [
+ "criterion",
+ "dhat",
+ "language-tags",
+ "proptest",
+ "regex",
+ "schemars",
+ "serde",
+ "serde_json",
+ "unicode-casefold",
+ "unicode-normalization",
+ "unicode-segmentation",
+]
+
+[[package]]
+name = "listen-config-deepgram"
+version = "0.1.0"
+dependencies = [
+ "criterion",
+ "listen-config-core",
+ "serde",
+ "serde_json",
+ "thiserror",
+]
+
+[[package]]
+name = "listen-config-driver"
+version = "0.1.0"
+dependencies = [
+ "async-std",
+ "async-tungstenite",
+ "criterion",
+ "dhat",
+ "futures-util",
+ "listen-config-core",
+ "listen-config-deepgram",
+ "listen-config-runtime",
+ "listen-config-schema",
+ "listen-config-trigger",
+ "proptest",
+ "serde_json",
+ "thiserror",
+ "tokio",
+ "tokio-tungstenite",
+ "url",
+]
+
+[[package]]
+name = "listen-config-node"
+version = "0.1.0"
+dependencies = [
+ "listen-config-sdk-core",
+ "napi",
+ "napi-build",
+ "napi-derive",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "listen-config-python"
+version = "0.1.0"
+dependencies = [
+ "listen-config-sdk-core",
+ "pyo3",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "listen-config-runtime"
+version = "0.1.0"
+dependencies = [
+ "criterion",
+ "dhat",
+ "language-tags",
+ "listen-config-core",
+ "listen-config-deepgram",
+ "proptest",
+ "serde_json",
+ "thiserror",
+ "unicode-normalization",
+]
+
+[[package]]
+name = "listen-config-schema"
+version = "0.1.0"
+dependencies = [
+ "listen-config-core",
+ "schemars",
+ "serde_json",
+ "thiserror",
+ "yaml_serde",
+]
+
+[[package]]
+name = "listen-config-sdk-core"
+version = "0.1.0"
+dependencies = [
+ "criterion",
+ "listen-config-core",
+ "listen-config-driver",
+ "listen-config-runtime",
+ "listen-config-schema",
+ "listen-config-trigger",
+ "serde",
+ "serde_json",
+ "thiserror",
+]
+
+[[package]]
+name = "listen-config-trigger"
+version = "0.1.0"
+dependencies = [
+ "aho-corasick",
+ "criterion",
+ "dhat",
+ "language-tags",
+ "listen-config-core",
+ "listen-config-deepgram",
+ "listen-config-runtime",
+ "listen-config-schema",
+ "proptest",
+ "regex",
+ "serde_json",
+ "thiserror",
+ "unicode-casefold",
+ "unicode-normalization",
+]
 
 [[package]]
 name = "litemap"

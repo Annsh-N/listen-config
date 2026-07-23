@@ -54,14 +54,14 @@ target, and the trigger engine retains one candidate per group, regardless of re
 ## Reproduce
 
 ```sh
-cargo bench -p callphase-core --bench compiler -- --sample-size 10
-cargo bench -p callphase-core --bench allocations
-cargo bench -p callphase-deepgram --bench transition -- --sample-size 10
-cargo bench -p callphase-runtime --bench runtime -- --sample-size 20
-cargo bench -p callphase-runtime --bench allocations
-cargo bench -p callphase-trigger --bench trigger -- --sample-size 20
-cargo bench -p callphase-trigger --bench allocations
-cargo bench -p callphase-sdk-core --bench sdk
+cargo bench -p listen-config-core --bench compiler -- --sample-size 10
+cargo bench -p listen-config-core --bench allocations
+cargo bench -p listen-config-deepgram --bench transition -- --sample-size 10
+cargo bench -p listen-config-runtime --bench runtime -- --sample-size 20
+cargo bench -p listen-config-runtime --bench allocations
+cargo bench -p listen-config-trigger --bench trigger -- --sample-size 20
+cargo bench -p listen-config-trigger --bench allocations
+cargo bench -p listen-config-sdk-core --bench sdk
 python sdks/python/benchmarks/latency.py
 cd sdks/typescript && npm exec tsx benchmarks/latency.ts
 ```

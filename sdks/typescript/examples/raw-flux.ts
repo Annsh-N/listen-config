@@ -1,5 +1,5 @@
 import { readFile } from "node:fs/promises";
-import { Policy, Session, controlSink } from "@callphase/sdk";
+import { Policy, Session, controlSink } from "listen-config";
 
 const writer: unknown[] = [];
 const sink = controlSink(command => { writer.push(command); return true; });

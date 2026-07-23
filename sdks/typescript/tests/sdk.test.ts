@@ -3,14 +3,14 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, test } from "vitest";
 import { ControlSubmissionError, type ControlCommand, Policy, PolicyCompilationError, Session, controlSink } from "../src/index.js";
 
-const policy = `schema_version: callphase/v1
+const policy = `schema_version: listen-config/v1
 session:
   provider: raw_flux_v2
   model: flux-general-en
   baseline: {}
 `;
 
-describe("CallPhase SDK", () => {
+describe("Listen Config SDK", () => {
   test("creates a Raw Flux plan", () => {
     const session = new Session(Policy.fromYaml(policy), controlSink(() => true));
     expect(session.connectionPlan().kind).toBe("raw_flux_v2");
@@ -51,6 +51,6 @@ describe("CallPhase SDK", () => {
   });
 
   test("maps policy diagnostics to a typed error", () => {
-    expect(() => Policy.fromYaml("schema_version: callphase/v1\nsession:\n  provider: raw_flux_v2\n  model: flux-general-en\n  baseline:\n    languages: { mode: expected, hints: [es] }" )).toThrow(PolicyCompilationError);
+    expect(() => Policy.fromYaml("schema_version: listen-config/v1\nsession:\n  provider: raw_flux_v2\n  model: flux-general-en\n  baseline:\n    languages: { mode: expected, hints: [es] }" )).toThrow(PolicyCompilationError);
   });
 });

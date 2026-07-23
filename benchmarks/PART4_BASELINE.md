@@ -42,17 +42,17 @@ workers and retain all p50/p95/p99/p99.9 samples as CI artifacts.
 ## Reproduction
 
 ```sh
-cargo bench -p callphase-driver --bench driver
-cargo bench -p callphase-driver --bench allocations
-cargo bench -p callphase-driver --bench memory
-CALLPHASE_STRESS_SECONDS=60 \
-  cargo test -p callphase-driver --test pressure --release -- --ignored
+cargo bench -p listen-config-driver --bench driver
+cargo bench -p listen-config-driver --bench allocations
+cargo bench -p listen-config-driver --bench memory
+LISTEN_CONFIG_STRESS_SECONDS=60 \
+  cargo test -p listen-config-driver --test pressure --release -- --ignored
 ```
 
 On Linux with Valgrind installed:
 
 ```sh
-cargo build -p callphase-driver --release --example instruction_probe
+cargo build -p listen-config-driver --release --example instruction_probe
 valgrind --tool=callgrind --callgrind-out-file=/tmp/current.callgrind \
   target/release/examples/instruction_probe
 scripts/check-callgrind-regression.sh /tmp/current.callgrind /tmp/baseline.callgrind
