@@ -1,0 +1,160 @@
+{
+  "scenario": "Account recovery under rapid workflow changes",
+  "records": [
+    {
+      "step": 1,
+      "action": "connect",
+      "note": "Freeze the baseline into the Raw Flux handshake before opening the socket.",
+      "status": "awaiting_acknowledgement",
+      "applied": null,
+      "desired": "baseline",
+      "input": "TRANSPORT_OPENED",
+      "control": "UNCHANGED",
+      "query": [
+        { "name": "model", "value": "flux-general-en" },
+        { "name": "eot_threshold", "value": "0.7" },
+        { "name": "eot_timeout_ms", "value": "5000" }
+      ]
+    },
+    {
+      "step": 2,
+      "action": "provider_connected",
+      "note": "Deepgram confirms the initial query configuration.",
+      "status": "ready",
+      "applied": "baseline",
+      "desired": "baseline",
+      "input": "PROVIDER_ACKNOWLEDGED",
+      "control": "UNCHANGED"
+    },
+    {
+      "step": 3,
+      "action": "replace_context",
+      "note": "Load customer-specific vocabulary while its phase is inactive; no provider message is sent.",
+      "status": "ready",
+      "applied": "baseline",
+      "desired": "baseline",
+      "input": "UNCHANGED",
+      "control": "UNCHANGED"
+    },
+    {
+      "step": 4,
+      "action": "application_event",
+      "note": "Select high-reliability account-number listening before the caller answers.",
+      "status": "awaiting_acknowledgement",
+      "applied": "baseline",
+      "desired": "collect_account",
+      "input": "SELECTION_PROCESSED",
+      "control": "SUBMITTED",
+      "commands": [
+        {
+          "type": "Configure",
+          "thresholds": {
+            "eot_threshold": 0.85,
+            "eot_timeout_ms": 8000
+          },
+          "keyterms": ["account number", "customer ID"]
+        }
+      ]
+    },
+    {
+      "step": 5,
+      "action": "application_event",
+      "note": "A newer route arrives while the account-number update is in flight; only desired state changes.",
+      "status": "awaiting_acknowledgement",
+      "applied": "baseline",
+      "desired": "collect_postal",
+      "input": "SELECTION_PROCESSED",
+      "control": "UNCHANGED"
+    },
+    {
+      "step": 6,
+      "action": "application_event",
+      "note": "The latest route replaces postal-code collection without growing a control queue.",
+      "status": "awaiting_acknowledgement",
+      "applied": "baseline",
+      "desired": "collect_code",
+      "input": "SELECTION_PROCESSED",
+      "control": "UNCHANGED"
+    },
+    {
+      "step": 7,
+      "action": "before_audio",
+      "note": "Audio may continue because the accepted account-number control already precedes this chunk on the same writer.",
+      "status": "awaiting_acknowledgement",
+      "applied": "baseline",
+      "desired": "collect_code",
+      "audio": "allowed"
+    },
+    {
+      "step": 8,
+      "action": "acknowledge",
+      "note": "After account-number acknowledgement, reconciliation skips postal code and sends only the newest verification-code target.",
+      "status": "awaiting_acknowledgement",
+      "applied": "collect_account",
+      "desired": "collect_code",
+      "input": "PROVIDER_ACKNOWLEDGED",
+      "control": "SUBMITTED",
+      "commands": [
+        {
+          "type": "Configure",
+          "keyterms": ["one-time password", "verification code"]
+        }
+      ]
+    },
+    {
+      "step": 9,
+      "action": "acknowledge",
+      "note": "The verification-code configuration is now the confirmed provider state.",
+      "status": "ready",
+      "applied": "collect_code",
+      "desired": "collect_code",
+      "input": "PROVIDER_ACKNOWLEDGED",
+      "control": "UNCHANGED"
+    },
+    {
+      "step": 10,
+      "action": "application_event",
+      "note": "Selecting fraud review materializes the inactive customer context into one complete keyterm replacement.",
+      "status": "awaiting_acknowledgement",
+      "applied": "collect_code",
+      "desired": "generated",
+      "input": "SELECTION_PROCESSED",
+      "control": "SUBMITTED",
+      "commands": [
+        {
+          "type": "Configure",
+          "thresholds": {
+            "eot_threshold": 0.7,
+            "eot_timeout_ms": 5000
+          },
+          "keyterms": [
+            "Northwind Market",
+            "Contoso Travel",
+            "Fabrikam Wireless",
+            "merchant",
+            "transaction"
+          ]
+        }
+      ]
+    },
+    {
+      "step": 11,
+      "action": "before_audio",
+      "note": "The fraud-review control is ordered before the next audio chunk without CallPhase receiving or copying audio.",
+      "status": "awaiting_acknowledgement",
+      "applied": "collect_code",
+      "desired": "generated",
+      "audio": "allowed"
+    },
+    {
+      "step": 12,
+      "action": "acknowledge",
+      "note": "Deepgram confirms the generated fraud-review configuration and its customer-specific vocabulary.",
+      "status": "ready",
+      "applied": "generated",
+      "desired": "generated",
+      "input": "PROVIDER_ACKNOWLEDGED",
+      "control": "UNCHANGED"
+    }
+  ]
+}

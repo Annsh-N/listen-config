@@ -22,6 +22,8 @@ jobs:
       - run: cargo fmt --all --check
       - run: cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
       - run: cargo test --locked --workspace --all-features
+      - name: Verify account recovery demo recording
+        run: cargo run --locked -p callphase-sdk-core --example account_recovery_replay -- --check
       - run: cargo check --locked --manifest-path fuzz/Cargo.toml --all-targets
       - run: cargo doc --locked --workspace --all-features --no-deps
         env:

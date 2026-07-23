@@ -1,116 +1,221 @@
 # CallPhase
 
-CallPhase compiles conversation phases into deterministic Deepgram Flux listening
-configurations. Applications keep ownership of WebSockets, audio, authentication,
-LLM configuration, and TTS configuration.
+CallPhase is a low-latency control plane for Deepgram listening configuration in voice agents.
+It turns workflow events, committed transcripts, and runtime vocabulary into ordered Flux or
+Voice Agent updates before the next relevant audio.
 
-CallPhase provides a pure policy compiler and a synchronous session runtime for:
+A voice agent moves between tasks such as open conversation, account-number collection, OTP
+verification, product selection, and multilingual support. Those tasks need different endpointing,
+keyterms, and language hints. Hand-building each provider message leaves the application responsible
+for inheritance, validation, acknowledgement tracking, update ordering, reconnect recovery, and
+concurrent phase changes. CallPhase provides that state machine as a synchronous Rust engine.
 
-- session baselines;
-- reusable listening profiles;
-- phase-specific threshold overrides;
-- reusable and prioritized vocabulary packs;
-- multilingual hint policies;
-- raw Flux and Voice Agent payloads;
-- latest-wins phase reconciliation;
-- acknowledgement, rejection, timeout, and reconnect handling;
-- automatic selection from workflow events and committed transcripts;
-- bounded runtime vocabulary and multilingual detect-then-lock.
-- transport-neutral handshake ordering, control barriers, and audio permits.
+- **Before the caller answers:** application events select the listening phase early.
+- **Latest wins:** rapid workflow changes retain one desired target rather than a message queue.
+- **Control stays ahead of audio:** the driver permits audio only after required control enters the
+  same ordered writer.
+- **Failures are explicit:** rejection, timeout, ambiguous writes, stale connections, and
+  backpressure cannot silently corrupt applied state.
+- **Bounded hot paths:** no network I/O, audio copies, internal threads, async runtime, or
+  request-history growth.
+- **One engine:** Rust, Python, and TypeScript surfaces use the same compiler and runtime.
 
-It performs no network I/O and has no asynchronous runtime. Applications retain control of
-message delivery, timers, and reconnection.
+CallPhase is not affiliated with Deepgram. The host application continues to own Deepgram
+authentication, WebSockets, audio, LLM configuration, TTS, and reconnect scheduling.
 
-## Workspace
+## Replay The System
 
-- `callphase-core`: policy types, deterministic resolution, validation, and diagnostics.
-- `callphase-config`: YAML/JSON input and the versioned JSON Schema.
-- `callphase-deepgram`: typed raw Flux and Voice Agent artifacts.
-- `callphase-runtime`: per-connection desired, pending, and applied state reconciliation.
-- `callphase-trigger`: deterministic automatic phase selection and runtime context.
-- `callphase-driver`: bounded real-time transport coordination and performance qualification.
-- `callphase-sdk-core`: owned, versioned boundary shared by language SDKs.
-- `callphase` for Python and `@callphase/sdk` for Node.js: native SDKs over the same Rust engine.
+The account-recovery demo needs no API key or network connection. It replays a committed input
+trace through the real compiler, trigger engine, runtime, and driver:
 
-## Example
+```sh
+cargo run --locked -p callphase-sdk-core --example account_recovery_replay
+```
+
+The important section of the replay looks like this:
+
+```text
+ 4. application_event    awaiting_acknowledgement applied=baseline         desired=collect_account
+    wire -> {"keyterms":["account number","customer ID"],"thresholds":{"eot_threshold":0.85,"eot_timeout_ms":8000},"type":"Configure"}
+ 5. application_event    awaiting_acknowledgement applied=baseline         desired=collect_postal
+ 6. application_event    awaiting_acknowledgement applied=baseline         desired=collect_code
+ 7. before_audio         awaiting_acknowledgement applied=baseline         desired=collect_code
+    audio: allowed
+ 8. acknowledge          awaiting_acknowledgement applied=collect_account desired=collect_code
+    wire -> {"keyterms":["one-time password","verification code"],"type":"Configure"}
+```
+
+The account-number update is already accepted by the ordered writer. Postal code and verification
+code arrive while it awaits acknowledgement, but they do not create a queue. When Deepgram
+acknowledges the first update, CallPhase skips the obsolete postal-code target and sends only the
+newest verification-code configuration.
+
+The same replay later activates customer-specific merchant names that were loaded while inactive,
+emitting one complete keyterm replacement only when fraud review becomes active.
+
+The source trace, policy, and expected state-machine output are under
+[`demos/account-recovery`](demos/account-recovery). CI verifies the recording:
+
+```sh
+cargo run --locked -p callphase-sdk-core --example account_recovery_replay -- --check
+```
+
+## System Boundary
+
+```mermaid
+flowchart LR
+    A["Workflow events"] --> S["Deterministic selector"]
+    B["Committed transcripts"] --> S
+    C["Runtime vocabulary"] --> S
+    S --> R["Desired / pending / applied runtime"]
+    R --> D["Real-time driver"]
+    D --> W["Host's ordered writer"]
+    W --> G["Deepgram"]
+    G --> D
+    H["Host-owned audio"] --> P{"Audio permit"}
+    D --> P
+    P --> W
+```
+
+CallPhase owns five dynamically controlled listening fields:
+
+```text
+eot_threshold
+eager_eot_threshold
+eot_timeout_ms
+keyterms
+language_hints
+```
+
+The host gives CallPhase serialized workflow and provider events. CallPhase returns query
+parameters, control messages, deadlines, and one-chunk audio permits. It never receives audio
+bytes and never waits on a socket.
+
+## Policy
+
+A versioned policy declares reusable profiles and the application events that select them:
 
 ```yaml
 schema_version: callphase/v1
 session:
   provider: raw_flux_v2
-  model: flux-general-multi
+  model: flux-general-en
   baseline:
     profile: deepgram/default
-    languages:
-      mode: expected
-      hints: [en, es]
+
 phases:
-  collect_account:
+  collect_code:
     profile: deepgram/high-reliability
     vocabulary:
-      add: [account number, verification code]
+      add: [one-time password, verification code]
+
+automation:
+  events:
+    agent_asked_verification_code: {}
+  rules:
+    collect_code:
+      on: { event: agent_asked_verification_code }
+      select: collect_code
+      group: workflow
+      priority: 100
+      lifetime: next_user_turn
 ```
 
-```rust
-use callphase_config::parse_yaml;
-use callphase_core::Compiler;
-use callphase_deepgram::{compile_initial, compile_transition};
+Policies can also declare profile inheritance, prioritized vocabulary packs, language strategies,
+typed event predicates, transcript matchers, temporary lifetimes, manual overrides, and bounded
+runtime context slots. Compilation returns all independent diagnostics and field-level provenance.
 
-let source = std::fs::read_to_string("examples/basic.yaml")?;
-let document = parse_yaml(&source)?;
-let policy = Compiler::new().compile(&document)?;
-
-let initial = compile_initial(&policy);
-let phase = policy.phase("collect_account").expect("compiled phase");
-let update = compile_transition(&policy, &policy.baseline, &phase.desired)?;
-# Ok::<(), Box<dyn std::error::Error>>(())
-```
-
-For a live session, wrap the compiled policy in `Arc` and create one `RuntimeSession` per
-Deepgram connection. `next_action()` returns the initial or transition artifact to send; the
-application returns normalized provider acknowledgements to `handle_provider_event()`.
-
-Raw Flux initialization is returned as stable query pairs. Voice Agent initialization
-is returned as only the `agent.listen` fragment, which the application combines with
-its existing audio, Think, and Speak settings.
-
-## Guarantees
+## Runtime Guarantees
 
 - Every phase resolves independently from the session baseline.
-- Equivalent YAML, JSON, and typed Rust input has the same canonical output.
-- Profiles cannot dynamically enable or clear eager EOT relative to the baseline.
-- Unknown fields and unsupported provider behavior fail before producing artifacts.
-- Keyterms are normalized, ranked, deduplicated, and emitted as complete replacement lists.
-- Every canonical field includes provenance and evidence in `explain()` output.
+- Equivalent YAML, JSON, and typed Rust declarations produce the same canonical output.
+- At most one provider operation is pending; newer requests only replace desired state.
+- Applied state changes only after a matching provider acknowledgement.
+- A possibly-sent write, acknowledgement timeout, or inconsistent provider echo requires reconnect.
+- Connection epochs prevent events from an old socket mutating a replacement session.
+- Reconnect starts directly in the newest desired configuration.
+- Runtime vocabulary replacement is atomic and bounded by declared limits.
+- Generated configurations use four generation-checked slots per session.
+- Audio cannot cross an unsent control barrier.
 
-See [Policy Reference](docs/POLICY.md) and [Architecture](docs/ARCHITECTURE.md).
-The [Runtime Reference](docs/RUNTIME.md) defines lifecycle and transport integration behavior.
-The [Automation Reference](docs/AUTOMATION.md) defines trigger timing, precedence, and customer
-event mappings.
-The [Driver Reference](docs/DRIVER.md) defines handshake gates, backpressure, limits, and the
-performance contract.
-The [SDK Reference](docs/SDK.md) defines Python and TypeScript lifecycle, packaging, and writer
-integration behavior.
+## Measured Overhead
 
-## Development
+Measurements below were recorded on an Apple M2 Pro using release builds. They measure CallPhase
+work only and exclude socket waiting, network round-trip time, and Deepgram processing.
+
+| Workload | Measured result |
+|---|---:|
+| Rust audio permit, no pending control | 41.7-43.1 ns |
+| Python audio permit | 1.834 us p99 |
+| Node.js audio permit | 2.333 us p99 |
+| Application event selection, 1,000 rules | 529-532 ns |
+| 256-byte transcript, 10,000 literals and 128 regexes | 24.83-24.94 us |
+| Runtime transition with 100 keyterms | 2.13-2.43 us |
+| Raw Flux transition compilation | 117-121 ns |
+| One million latest-wins phase requests | zero allocations |
+| 10,000 Python sessions, incremental RSS | 34.8 MB |
+| 10,000 Node.js sessions, incremental RSS | 38.3 MB |
+
+The Python measurement used an x86-64 CPython process under macOS translation; the limitation and
+full reproduction commands are recorded in [`benchmarks/BASELINE.md`](benchmarks/BASELINE.md).
+Pinned Linux performance targets are defined separately in
+[`docs/sdk-performance.md`](docs/sdk-performance.md).
+
+## SDKs
+
+The repository contains native CPython and Node.js bindings over the same owned Rust facade:
+
+- [`sdks/python`](sdks/python): typed CPython 3.10+ API built with PyO3 and maturin.
+- [`sdks/typescript`](sdks/typescript): ESM/CJS Node.js 22+ API built with napi-rs.
+
+Both expose policy compilation, session events, context replacement, provider input, reconnect
+handling, snapshots, explanations, deadlines, and audio permits. The packages are currently
+pre-release and not yet published; the repository includes cross-platform wheel/addon CI and
+OIDC-based release workflows.
+
+The sink contract is intentionally small: readiness is checked synchronously, accepted control is
+handed to the host's bounded ordered writer, and the next audio write calls `before_audio()`.
+See [`docs/SDK.md`](docs/SDK.md) for the lifecycle contract.
+
+## Architecture
+
+The workspace separates policy, protocol, state, and transport responsibilities:
+
+| Crate | Responsibility |
+|---|---|
+| `callphase-core` | Canonical policy types, deterministic resolution, validation, provenance |
+| `callphase-config` | YAML/JSON parsing and the committed versioned JSON Schema |
+| `callphase-deepgram` | Borrowed and owned Raw Flux and Voice Agent wire artifacts |
+| `callphase-runtime` | Desired, pending, and applied state reconciliation |
+| `callphase-trigger` | Event/transcript selection, lifetimes, context, language locking |
+| `callphase-driver` | Handshake ordering, control barriers, limits, unified deadlines |
+| `callphase-sdk-core` | Stable owned boundary used by Python and TypeScript |
+
+Detailed references:
+
+- [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md)
+- [`docs/POLICY.md`](docs/POLICY.md)
+- [`docs/RUNTIME.md`](docs/RUNTIME.md)
+- [`docs/AUTOMATION.md`](docs/AUTOMATION.md)
+- [`docs/DRIVER.md`](docs/DRIVER.md)
+- [`docs/SDK.md`](docs/SDK.md)
+
+## Verification
 
 ```sh
 cargo fmt --all --check
 cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
 cargo test --locked --workspace --all-features
-cargo bench -p callphase-core --bench compiler
-cargo bench -p callphase-core --bench allocations
-cargo bench -p callphase-deepgram --bench transition
-cargo bench -p callphase-runtime --bench runtime
-cargo bench -p callphase-runtime --bench allocations
-cargo bench -p callphase-trigger --bench trigger
-cargo bench -p callphase-trigger --bench allocations
-cargo bench -p callphase-driver --bench driver
-cargo bench -p callphase-driver --bench allocations
-cargo bench -p callphase-sdk-core --bench sdk
-cargo run -p callphase-config --bin generate-schema -- schemas/callphase-policy-v1.schema.json
+cargo check --locked --manifest-path fuzz/Cargo.toml --all-targets
+cargo doc --locked --workspace --all-features --no-deps
+cargo audit
+cargo deny check
 ```
 
-The initial measurement record is in [benchmarks/BASELINE.md](benchmarks/BASELINE.md).
+The test suites cover deterministic compilation, provider fixtures, random serialized event
+sequences, latest-wins behavior, acknowledgement and reconnect races, malformed provider frames,
+backpressure, bounded generated storage, adapter fragmentation, allocation behavior, and
+10,000-session pressure harnesses. Scheduled live canaries are credential-gated.
 
-The project is licensed under either Apache-2.0 or MIT, at your option.
+CallPhase is currently a `0.1.0` pre-release. It is licensed under either Apache-2.0 or MIT, at
+your option.

@@ -1,0 +1,117 @@
+{
+  "name": "Account recovery under rapid workflow changes",
+  "steps": [
+    {
+      "action": "connect",
+      "note": "Freeze the baseline into the Raw Flux handshake before opening the socket.",
+      "expect_status": "awaiting_acknowledgement",
+      "expect_desired": "baseline"
+    },
+    {
+      "action": "provider_connected",
+      "note": "Deepgram confirms the initial query configuration.",
+      "expect_status": "ready",
+      "expect_applied": "baseline",
+      "expect_desired": "baseline",
+      "expect_control": "UNCHANGED"
+    },
+    {
+      "action": "replace_context",
+      "slot": "merchant_names",
+      "terms": [
+        { "value": "Northwind Market", "priority": 95 },
+        { "value": "Contoso Travel", "priority": 90 },
+        { "value": "Fabrikam Wireless", "priority": 85 }
+      ],
+      "note": "Load customer-specific vocabulary while its phase is inactive; no provider message is sent.",
+      "expect_status": "ready",
+      "expect_applied": "baseline",
+      "expect_desired": "baseline",
+      "expect_control": "UNCHANGED",
+      "expect_commands": 0
+    },
+    {
+      "action": "application_event",
+      "event": "agent_asked_account_number",
+      "note": "Select high-reliability account-number listening before the caller answers.",
+      "expect_status": "awaiting_acknowledgement",
+      "expect_applied": "baseline",
+      "expect_desired": "collect_account",
+      "expect_control": "SUBMITTED",
+      "expect_commands": 1
+    },
+    {
+      "action": "application_event",
+      "event": "agent_asked_postal_code",
+      "note": "A newer route arrives while the account-number update is in flight; only desired state changes.",
+      "expect_status": "awaiting_acknowledgement",
+      "expect_applied": "baseline",
+      "expect_desired": "collect_postal",
+      "expect_control": "UNCHANGED",
+      "expect_commands": 0
+    },
+    {
+      "action": "application_event",
+      "event": "agent_asked_verification_code",
+      "note": "The latest route replaces postal-code collection without growing a control queue.",
+      "expect_status": "awaiting_acknowledgement",
+      "expect_applied": "baseline",
+      "expect_desired": "collect_code",
+      "expect_control": "UNCHANGED",
+      "expect_commands": 0
+    },
+    {
+      "action": "before_audio",
+      "note": "Audio may continue because the accepted account-number control already precedes this chunk on the same writer.",
+      "expect_status": "awaiting_acknowledgement",
+      "expect_applied": "baseline",
+      "expect_desired": "collect_code",
+      "expect_audio": "allowed"
+    },
+    {
+      "action": "acknowledge",
+      "note": "After account-number acknowledgement, reconciliation skips postal code and sends only the newest verification-code target.",
+      "expect_status": "awaiting_acknowledgement",
+      "expect_applied": "collect_account",
+      "expect_desired": "collect_code",
+      "expect_control": "SUBMITTED",
+      "expect_commands": 1
+    },
+    {
+      "action": "acknowledge",
+      "note": "The verification-code configuration is now the confirmed provider state.",
+      "expect_status": "ready",
+      "expect_applied": "collect_code",
+      "expect_desired": "collect_code",
+      "expect_control": "UNCHANGED",
+      "expect_commands": 0
+    },
+    {
+      "action": "application_event",
+      "event": "fraud_review_started",
+      "note": "Selecting fraud review materializes the inactive customer context into one complete keyterm replacement.",
+      "expect_status": "awaiting_acknowledgement",
+      "expect_applied": "collect_code",
+      "expect_desired": "generated",
+      "expect_control": "SUBMITTED",
+      "expect_commands": 1
+    },
+    {
+      "action": "before_audio",
+      "note": "The fraud-review control is ordered before the next audio chunk without CallPhase receiving or copying audio.",
+      "expect_status": "awaiting_acknowledgement",
+      "expect_applied": "collect_code",
+      "expect_desired": "generated",
+      "expect_audio": "allowed"
+    },
+    {
+      "action": "acknowledge",
+      "note": "Deepgram confirms the generated fraud-review configuration and its customer-specific vocabulary.",
+      "expect_status": "ready",
+      "expect_applied": "generated",
+      "expect_desired": "generated",
+      "expect_control": "UNCHANGED",
+      "expect_commands": 0
+    }
+  ]
+}

@@ -1,0 +1,69 @@
+schema_version: callphase/v1
+session:
+  provider: raw_flux_v2
+  model: flux-general-en
+  baseline:
+    profile: deepgram/default
+
+phases:
+  collect_account:
+    profile: deepgram/high-reliability
+    vocabulary:
+      add: [account number, customer ID]
+
+  collect_postal:
+    profile: deepgram/high-reliability
+    vocabulary:
+      add: [postal code, ZIP code]
+
+  collect_code:
+    profile: deepgram/high-reliability
+    vocabulary:
+      add: [one-time password, verification code]
+
+  fraud_review:
+    profile: deepgram/default
+    vocabulary:
+      add: [merchant, transaction]
+    runtime_context_slots: [merchant_names]
+
+automation:
+  events:
+    agent_asked_account_number: {}
+    agent_asked_postal_code: {}
+    agent_asked_verification_code: {}
+    fraud_review_started: {}
+
+  context_slots:
+    merchant_names:
+      max_terms: 20
+      default_priority: 80
+
+  rules:
+    collect_account:
+      on: { event: agent_asked_account_number }
+      select: collect_account
+      group: workflow
+      priority: 100
+      lifetime: persistent
+
+    collect_postal:
+      on: { event: agent_asked_postal_code }
+      select: collect_postal
+      group: workflow
+      priority: 100
+      lifetime: persistent
+
+    collect_code:
+      on: { event: agent_asked_verification_code }
+      select: collect_code
+      group: workflow
+      priority: 100
+      lifetime: persistent
+
+    fraud_review:
+      on: { event: fraud_review_started }
+      select: fraud_review
+      group: workflow
+      priority: 100
+      lifetime: persistent
