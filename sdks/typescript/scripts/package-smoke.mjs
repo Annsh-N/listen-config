@@ -16,10 +16,14 @@ const application = join(temporary, "application");
 mkdirSync(application);
 cpSync(native, platformBinary);
 
-const npm = process.platform === "win32" ? "npm.cmd" : "npm";
+const npmCli = process.env.npm_execpath;
+if (!npmCli) throw new Error("package smoke test must run through npm");
+
 function run(args, cwd = root) {
-  const result = spawnSync(npm, args, { cwd, encoding: "utf8" });
-  if (result.status !== 0) throw new Error(`${npm} ${args.join(" ")} failed\n${result.stdout}\n${result.stderr}`);
+  const result = spawnSync(process.execPath, [npmCli, ...args], { cwd, encoding: "utf8" });
+  if (result.status !== 0) {
+    throw new Error(`npm ${args.join(" ")} failed\n${result.stdout ?? ""}\n${result.stderr ?? result.error ?? ""}`);
+  }
   return result.stdout;
 }
 
