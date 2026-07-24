@@ -18,6 +18,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@master
         with:
           toolchain: 1.97.1
+          components: clippy,rustfmt
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python }}
@@ -43,6 +44,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@master
         with:
           toolchain: 1.97.1
+          components: clippy,rustfmt
       - uses: actions/setup-node@v4
         with:
           node-version: ${{ matrix.node }}
