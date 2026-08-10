@@ -67,6 +67,7 @@ jobs:
   nightly-fuzz:
     if: github.event.schedule == '17 7 * * *'
     runs-on: ubuntu-latest
+    timeout-minutes: 75
     strategy:
       fail-fast: false
       matrix:
@@ -78,11 +79,25 @@ jobs:
       - uses: dtolnay/rust-toolchain@master
         with:
           toolchain: nightly-2026-07-20
-      - uses: taiki-e/install-action@v2
+      - name: Install cargo-fuzz
+        run: cargo +nightly-2026-07-20 install cargo-fuzz --version 0.13.2 --locked
+      - name: Restore fuzz corpus
+        uses: actions/cache@v6
         with:
-          tool: cargo-fuzz
+          path: fuzz/corpus/${{ matrix.target }}
+          key: fuzz-corpus-${{ matrix.target }}-${{ github.run_id }}
+          restore-keys: |
+            fuzz-corpus-${{ matrix.target }}-
       - name: Fuzz ${{ matrix.target }}
         run: cargo +nightly-2026-07-20 fuzz run ${{ matrix.target }} -- -max_total_time=3600
+      - name: Upload crash artifacts
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: fuzz-artifacts-${{ matrix.target }}-${{ github.run_id }}
+          path: fuzz/artifacts/${{ matrix.target }}
+          if-no-files-found: ignore
+          retention-days: 14
 
   weekly-soak:
     if: >-
